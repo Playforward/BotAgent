@@ -1,0 +1,131 @@
+{
+ "level": "gci_gothampower_tdm",
+ "pads": [
+  {
+   "id": 456,
+   "name": "MiniTramp00.Jump",
+   "kind": "trampoline",
+   "x": -49.2,
+   "y": 2.3,
+   "floor": -74.88,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -74.9
+  },
+  {
+   "id": 459,
+   "name": "MiniTramp08.Jump",
+   "kind": "trampoline",
+   "x": -53.1,
+   "y": 19.5,
+   "floor": -76.88,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.9
+  },
+  {
+   "id": 462,
+   "name": "MiniTramp02.Jump",
+   "kind": "trampoline",
+   "x": 1.0,
+   "y": 6.8,
+   "floor": -76.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.4
+  },
+  {
+   "id": 473,
+   "name": "MiniTramp01.Jump",
+   "kind": "trampoline",
+   "x": -1.5,
+   "y": 34.0,
+   "floor": -76.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.4
+  },
+  {
+   "id": 476,
+   "name": "MiniTramp04.Jump",
+   "kind": "trampoline",
+   "x": 16.3,
+   "y": 6.1,
+   "floor": -76.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.4
+  },
+  {
+   "id": 479,
+   "name": "MiniTramp06.Jump",
+   "kind": "trampoline",
+   "x": -13.7,
+   "y": -15.0,
+   "floor": -75.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -75.4
+  },
+  {
+   "id": 494,
+   "name": "MiniTramp03.Jump",
+   "kind": "trampoline",
+   "x": -55.0,
+   "y": -37.8,
+   "floor": -74.78,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -74.8
+  },
+  {
+   "id": 497,
+   "name": "MiniTramp05.Jump",
+   "kind": "trampoline",
+   "x": 38.981,
+   "y": -33.264,
+   "floor": -76.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.4
+  },
+  {
+   "id": 504,
+   "name": "MiniTramp09.Jump",
+   "kind": "trampoline",
+   "x": -69.5,
+   "y": 25.5,
+   "floor": -76.88,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.9
+  }
+ ]
+}

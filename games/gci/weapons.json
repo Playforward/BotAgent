@@ -1,0 +1,1365 @@
+{
+ "source": "RE-Work/gci/tools/weapontable.py from Siren.gamedb 1.06",
+ "weapons": [
+  "Gas",
+  "HMG",
+  "SniperAntiqueSensor",
+  "HealingTool",
+  "SMG",
+  "SportRifleReflex",
+  "ElectricGun",
+  "BearTrap",
+  "ThrowingAxe",
+  "PistolSensor",
+  "ProximityJoker",
+  "BoardingParty",
+  "SniperSemiAuto",
+  "AssaultRifleReflex",
+  "BBGunExtended",
+  "HuntingBowSensor",
+  "ShotgunPump",
+  "ShotgunPumpReflex",
+  "Proximity",
+  "BBGunSensor",
+  "SMGExtended",
+  "BoardingPartyJK",
+  "AssaultRifle",
+  "Boomerang",
+  "FreezeGunExtended",
+  "SniperSemiAutoSilencer",
+  "Pistol",
+  "RifleBurstScope",
+  "DefensePointGun",
+  "SMGSensor",
+  "Alarm",
+  "PistolAP",
+  "SportRifleSilencer",
+  "RifleBurstAP",
+  "SniperAntiqueStabilizer",
+  "ShotgunAutoAP",
+  "Unarmed",
+  "SMGCompactExtended",
+  "EnergyDrink",
+  "PistolExtended",
+  "SMGCompactReflex",
+  "SMGCompactStabilizer",
+  "AssaultRifleAP",
+  "Bomb",
+  "DefensePoint",
+  "HuntingBowPoison",
+  "HMGExtended",
+  "Panic",
+  "BBGunAP",
+  "SportRifle",
+  "SlingshotMortar",
+  "CarePackage",
+  "SniperSemiAutoScope",
+  "ShotgunAuto",
+  "RifleBurstSensor",
+  "RifleBurstExtended",
+  "PistolReflex",
+  "HMGScope",
+  "Slingshot",
+  "ShotgunPumpStabilizer",
+  "SMGCompactAP",
+  "RifleBurstStabilizer",
+  "BBGunStabilizer",
+  "ImpactGrenade",
+  "ShotgunAutoSensor",
+  "ElectricGunBounce",
+  "BombHuge",
+  "HMGSensor",
+  "SMGCompactScope",
+  "SniperAntiqueScope",
+  "PistolFullAuto",
+  "PistolScope",
+  "AssaultRifleExtended",
+  "BBGunReflex",
+  "HMGStabilizer",
+  "InvisoGadget",
+  "BBGun",
+  "SMGSilencer",
+  "ShotgunAutoExtended",
+  "Bazooka",
+  "FreezeGunSensor",
+  "SMGStabilizer",
+  "HuntingBow",
+  "EnemyVision",
+  "DefensePointJoker",
+  "SMGReflex",
+  "ShotgunAutoStabilizer",
+  "BBGunScope",
+  "Defuser",
+  "FreezeGun",
+  "BazookaHellfire",
+  "GasTrap",
+  "SportRifleSensor",
+  "PistolStabilizer",
+  "SportRifleScope",
+  "SMGCompactSilencer",
+  "RifleBurst",
+  "SMGCompact",
+  "Glide",
+  "PistolSilencer",
+  "SniperAntiqueSilencer",
+  "AssaultRifleSensor",
+  "TimedGrenade",
+  "Fumigated",
+  "SMGAP",
+  "ShotgunPumpSensor",
+  "RifleBurstSilencer",
+  "RifleBurstReflex",
+  "SMGScope",
+  "HMGShield",
+  "PistolJHP",
+  "AssaultRifleScope",
+  "Shuriken",
+  "Jetpack",
+  "ShotgunAutoReflex",
+  "HMGReflex",
+  "AntiAirTrap",
+  "SpringBoots",
+  "SniperSemiAutoStabilizer",
+  "SportRifleAP",
+  "Katana",
+  "AssaultRifleSilencer",
+  "SniperSemiAutoSensor",
+  "SniperSemiAutoExtended",
+  "Grapple",
+  "SportRifleExtended",
+  "SportRifleStabilizer",
+  "Conch",
+  "ShotgunPumpAP",
+  "HMGAP",
+  "AssaultRifleStabilizer",
+  "ShotgunPumpExtended",
+  "SniperAntique",
+  "SMGCompactSensor"
+ ],
+ "slots": [
+  {
+   "slot": "PrimaryEquipment",
+   "entries": [
+    {
+     "name": "AssaultRifle",
+     "configs": [
+      [
+       22,
+       null
+      ],
+      [
+       121,
+       null
+      ],
+      [
+       13,
+       null
+      ],
+      [
+       111,
+       null
+      ],
+      [
+       101,
+       null
+      ],
+      [
+       42,
+       null
+      ],
+      [
+       72,
+       null
+      ],
+      [
+       130,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "RifleBurst",
+     "configs": [
+      [
+       96,
+       null
+      ],
+      [
+       106,
+       null
+      ],
+      [
+       107,
+       null
+      ],
+      [
+       27,
+       null
+      ],
+      [
+       54,
+       null
+      ],
+      [
+       33,
+       null
+      ],
+      [
+       55,
+       null
+      ],
+      [
+       61,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SportRifle",
+     "configs": [
+      [
+       49,
+       null
+      ],
+      [
+       32,
+       null
+      ],
+      [
+       5,
+       null
+      ],
+      [
+       94,
+       null
+      ],
+      [
+       92,
+       null
+      ],
+      [
+       119,
+       null
+      ],
+      [
+       125,
+       null
+      ],
+      [
+       126,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SMG",
+     "configs": [
+      [
+       4,
+       null
+      ],
+      [
+       77,
+       null
+      ],
+      [
+       85,
+       null
+      ],
+      [
+       108,
+       null
+      ],
+      [
+       29,
+       null
+      ],
+      [
+       104,
+       null
+      ],
+      [
+       20,
+       null
+      ],
+      [
+       81,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SMGCompact",
+     "configs": [
+      [
+       97,
+       null
+      ],
+      [
+       95,
+       null
+      ],
+      [
+       40,
+       null
+      ],
+      [
+       68,
+       null
+      ],
+      [
+       133,
+       null
+      ],
+      [
+       60,
+       null
+      ],
+      [
+       37,
+       null
+      ],
+      [
+       41,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "BBGun",
+     "configs": [
+      [
+       76,
+       null
+      ],
+      [
+       73,
+       null
+      ],
+      [
+       87,
+       null
+      ],
+      [
+       19,
+       null
+      ],
+      [
+       48,
+       null
+      ],
+      [
+       14,
+       null
+      ],
+      [
+       62,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "HMG",
+     "configs": [
+      [
+       1,
+       null
+      ],
+      [
+       115,
+       null
+      ],
+      [
+       57,
+       null
+      ],
+      [
+       67,
+       null
+      ],
+      [
+       129,
+       null
+      ],
+      [
+       46,
+       null
+      ],
+      [
+       74,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SniperSemiAuto",
+     "configs": [
+      [
+       12,
+       null
+      ],
+      [
+       25,
+       null
+      ],
+      [
+       52,
+       null
+      ],
+      [
+       122,
+       null
+      ],
+      [
+       123,
+       null
+      ],
+      [
+       118,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SniperAntique",
+     "configs": [
+      [
+       132,
+       null
+      ],
+      [
+       100,
+       null
+      ],
+      [
+       69,
+       null
+      ],
+      [
+       2,
+       null
+      ],
+      [
+       34,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "HuntingBow",
+     "configs": [
+      [
+       82,
+       82
+      ],
+      [
+       15,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "ShotgunPump",
+     "configs": [
+      [
+       16,
+       null
+      ],
+      [
+       17,
+       null
+      ],
+      [
+       105,
+       null
+      ],
+      [
+       128,
+       null
+      ],
+      [
+       131,
+       null
+      ],
+      [
+       59,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "ShotgunAuto",
+     "configs": [
+      [
+       53,
+       null
+      ],
+      [
+       114,
+       null
+      ],
+      [
+       64,
+       null
+      ],
+      [
+       35,
+       null
+      ],
+      [
+       78,
+       null
+      ],
+      [
+       86,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Bazooka",
+     "configs": [
+      [
+       79,
+       79
+      ],
+      [
+       90,
+       90
+      ]
+     ]
+    },
+    {
+     "name": "Slingshot",
+     "configs": [
+      [
+       58,
+       null
+      ],
+      [
+       50,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "HealingTool",
+     "configs": [
+      [
+       3,
+       3
+      ]
+     ]
+    },
+    {
+     "name": "FreezeGun",
+     "configs": [
+      [
+       89,
+       null
+      ],
+      [
+       24,
+       null
+      ],
+      [
+       80,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Pistol",
+     "configs": [
+      [
+       26,
+       null
+      ],
+      [
+       99,
+       null
+      ],
+      [
+       56,
+       null
+      ],
+      [
+       31,
+       null
+      ],
+      [
+       110,
+       null
+      ],
+      [
+       39,
+       null
+      ],
+      [
+       93,
+       null
+      ],
+      [
+       70,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Katana",
+     "configs": [
+      [
+       120,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "BoardingParty",
+     "configs": [
+      [
+       21,
+       11
+      ]
+     ]
+    },
+    {
+     "name": "ElectricGun",
+     "configs": [
+      [
+       6,
+       null
+      ],
+      [
+       65,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "slot": "SecondaryEquipment",
+   "entries": [
+    {
+     "name": "AssaultRifle",
+     "configs": [
+      [
+       22,
+       null
+      ],
+      [
+       121,
+       null
+      ],
+      [
+       13,
+       null
+      ],
+      [
+       111,
+       null
+      ],
+      [
+       101,
+       null
+      ],
+      [
+       42,
+       null
+      ],
+      [
+       72,
+       null
+      ],
+      [
+       130,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "RifleBurst",
+     "configs": [
+      [
+       96,
+       null
+      ],
+      [
+       106,
+       null
+      ],
+      [
+       107,
+       null
+      ],
+      [
+       27,
+       null
+      ],
+      [
+       54,
+       null
+      ],
+      [
+       33,
+       null
+      ],
+      [
+       55,
+       null
+      ],
+      [
+       61,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SportRifle",
+     "configs": [
+      [
+       49,
+       null
+      ],
+      [
+       32,
+       null
+      ],
+      [
+       5,
+       null
+      ],
+      [
+       94,
+       null
+      ],
+      [
+       92,
+       null
+      ],
+      [
+       119,
+       null
+      ],
+      [
+       125,
+       null
+      ],
+      [
+       126,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SMG",
+     "configs": [
+      [
+       4,
+       null
+      ],
+      [
+       77,
+       null
+      ],
+      [
+       85,
+       null
+      ],
+      [
+       108,
+       null
+      ],
+      [
+       29,
+       null
+      ],
+      [
+       104,
+       null
+      ],
+      [
+       20,
+       null
+      ],
+      [
+       81,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SMGCompact",
+     "configs": [
+      [
+       97,
+       null
+      ],
+      [
+       95,
+       null
+      ],
+      [
+       40,
+       null
+      ],
+      [
+       68,
+       null
+      ],
+      [
+       133,
+       null
+      ],
+      [
+       60,
+       null
+      ],
+      [
+       37,
+       null
+      ],
+      [
+       41,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "BBGun",
+     "configs": [
+      [
+       76,
+       null
+      ],
+      [
+       73,
+       null
+      ],
+      [
+       87,
+       null
+      ],
+      [
+       19,
+       null
+      ],
+      [
+       48,
+       null
+      ],
+      [
+       14,
+       null
+      ],
+      [
+       62,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "HMG",
+     "configs": [
+      [
+       1,
+       null
+      ],
+      [
+       115,
+       null
+      ],
+      [
+       57,
+       null
+      ],
+      [
+       67,
+       null
+      ],
+      [
+       129,
+       null
+      ],
+      [
+       46,
+       null
+      ],
+      [
+       74,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SniperSemiAuto",
+     "configs": [
+      [
+       12,
+       null
+      ],
+      [
+       25,
+       null
+      ],
+      [
+       52,
+       null
+      ],
+      [
+       122,
+       null
+      ],
+      [
+       123,
+       null
+      ],
+      [
+       118,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SniperAntique",
+     "configs": [
+      [
+       132,
+       null
+      ],
+      [
+       100,
+       null
+      ],
+      [
+       69,
+       null
+      ],
+      [
+       2,
+       null
+      ],
+      [
+       34,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "HuntingBow",
+     "configs": [
+      [
+       82,
+       82
+      ],
+      [
+       15,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "ShotgunPump",
+     "configs": [
+      [
+       16,
+       null
+      ],
+      [
+       17,
+       null
+      ],
+      [
+       105,
+       null
+      ],
+      [
+       128,
+       null
+      ],
+      [
+       131,
+       null
+      ],
+      [
+       59,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "ShotgunAuto",
+     "configs": [
+      [
+       53,
+       null
+      ],
+      [
+       114,
+       null
+      ],
+      [
+       64,
+       null
+      ],
+      [
+       35,
+       null
+      ],
+      [
+       78,
+       null
+      ],
+      [
+       86,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Bazooka",
+     "configs": [
+      [
+       79,
+       79
+      ],
+      [
+       90,
+       90
+      ]
+     ]
+    },
+    {
+     "name": "Slingshot",
+     "configs": [
+      [
+       58,
+       null
+      ],
+      [
+       50,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "HealingTool",
+     "configs": [
+      [
+       3,
+       3
+      ]
+     ]
+    },
+    {
+     "name": "FreezeGun",
+     "configs": [
+      [
+       89,
+       null
+      ],
+      [
+       24,
+       null
+      ],
+      [
+       80,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Pistol",
+     "configs": [
+      [
+       26,
+       null
+      ],
+      [
+       99,
+       null
+      ],
+      [
+       56,
+       null
+      ],
+      [
+       31,
+       null
+      ],
+      [
+       110,
+       null
+      ],
+      [
+       39,
+       null
+      ],
+      [
+       93,
+       null
+      ],
+      [
+       70,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Katana",
+     "configs": [
+      [
+       120,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "BoardingParty",
+     "configs": [
+      [
+       21,
+       11
+      ]
+     ]
+    },
+    {
+     "name": "ElectricGun",
+     "configs": [
+      [
+       6,
+       null
+      ],
+      [
+       65,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "slot": "SupportEquipment_1",
+   "entries": [
+    {
+     "name": "TimedGrenade",
+     "configs": [
+      [
+       102,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "ImpactGrenade",
+     "configs": [
+      [
+       63,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Boomerang",
+     "configs": [
+      [
+       23,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "ThrowingAxe",
+     "configs": [
+      [
+       8,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Shuriken",
+     "configs": [
+      [
+       112,
+       112
+      ]
+     ]
+    },
+    {
+     "name": "BearTrap",
+     "configs": [
+      [
+       7,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Proximity",
+     "configs": [
+      [
+       10,
+       18
+      ]
+     ]
+    },
+    {
+     "name": "Armor",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "EnergyDrink",
+     "configs": [
+      [
+       38,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "CarePackage",
+     "configs": [
+      [
+       51,
+       51
+      ]
+     ]
+    },
+    {
+     "name": "Alarm",
+     "configs": [
+      [
+       30,
+       30
+      ]
+     ]
+    },
+    {
+     "name": "AntiAirTrap",
+     "configs": [
+      [
+       116,
+       116
+      ]
+     ]
+    },
+    {
+     "name": "Conch",
+     "configs": [
+      [
+       127,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Gas",
+     "configs": [
+      [
+       91,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "slot": "SupportEquipment_2",
+   "entries": [
+    {
+     "name": "Glide",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Grapple",
+     "configs": [
+      [
+       124,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "Rollerskates",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "SpringBoots",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "DoubleJump",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "EnemyVision",
+     "configs": [
+      [
+       83,
+       null
+      ]
+     ]
+    },
+    {
+     "name": "InvisoGadget",
+     "configs": [
+      [
+       75,
+       75
+      ]
+     ]
+    },
+    {
+     "name": "Jetpack",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "slot": "Armor",
+   "entries": [
+    {
+     "name": "ArmorNone",
+     "configs": [
+      [
+       null,
+       null
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

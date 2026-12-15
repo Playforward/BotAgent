@@ -1,0 +1,8 @@
+out/
+JOURNAL.md
+bridge.Tests/bin/
+bridge.Tests/obj/
+bridge/bin/
+bridge/obj/
+tools/__pycache__/
+work_orders/

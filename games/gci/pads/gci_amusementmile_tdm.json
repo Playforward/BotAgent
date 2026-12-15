@@ -1,0 +1,187 @@
+{
+ "level": "gci_amusementmile_tdm",
+ "pads": [
+  {
+   "id": 920,
+   "name": "MiniTramp07.Jump",
+   "kind": "trampoline",
+   "x": 77.9,
+   "y": -158.72,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 923,
+   "name": "MiniTramp03.Jump",
+   "kind": "trampoline",
+   "x": 39.2,
+   "y": -174.22,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 926,
+   "name": "MiniTramp09.Jump",
+   "kind": "trampoline",
+   "x": 59.45,
+   "y": -152.72,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 929,
+   "name": "MiniTramp10.Jump",
+   "kind": "trampoline",
+   "x": 37.4,
+   "y": -164.72,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 935,
+   "name": "MiniTramp11.Jump",
+   "kind": "trampoline",
+   "x": -13.2,
+   "y": -156.52,
+   "floor": -84.02,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.04
+  },
+  {
+   "id": 938,
+   "name": "MiniTramp06.Jump",
+   "kind": "trampoline",
+   "x": 72.2,
+   "y": -177.22,
+   "floor": -81.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -81.64
+  },
+  {
+   "id": 941,
+   "name": "MiniTramp12.Jump",
+   "kind": "trampoline",
+   "x": -27.3,
+   "y": -136.62,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 944,
+   "name": "MiniTramp15.Jump",
+   "kind": "trampoline",
+   "x": 4.7,
+   "y": -200.92,
+   "floor": -86.12,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -86.14
+  },
+  {
+   "id": 947,
+   "name": "MiniTramp14.Jump",
+   "kind": "trampoline",
+   "x": 21.2,
+   "y": -200.92,
+   "floor": -86.12,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -86.14
+  },
+  {
+   "id": 964,
+   "name": "MiniTramp08.Jump",
+   "kind": "trampoline",
+   "x": 86.7,
+   "y": -128.02,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 983,
+   "name": "MiniTramp00.Jump",
+   "kind": "trampoline",
+   "x": -6.9,
+   "y": -133.32,
+   "floor": -84.62,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.64
+  },
+  {
+   "id": 986,
+   "name": "MiniTramp01.Jump",
+   "kind": "trampoline",
+   "x": 13.497,
+   "y": -124.771,
+   "floor": -84.609,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -84.629
+  },
+  {
+   "id": 992,
+   "name": "MiniTramp16.Jump",
+   "kind": "trampoline",
+   "x": -28.7,
+   "y": -178.82,
+   "floor": -83.82,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -83.84
+  }
+ ]
+}

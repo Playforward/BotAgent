@@ -1,0 +1,75 @@
+{
+ "level": "gci_acechemical_tdm",
+ "pads": [
+  {
+   "id": 112,
+   "name": "MiniTramp03.Jump",
+   "kind": "trampoline",
+   "x": 51.9,
+   "y": 27.7,
+   "floor": -73.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -73.4
+  },
+  {
+   "id": 119,
+   "name": "MiniTramp00.Jump",
+   "kind": "trampoline",
+   "x": 56.0,
+   "y": 48.2,
+   "floor": -73.07,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -73.09
+  },
+  {
+   "id": 122,
+   "name": "MiniTramp01.Jump",
+   "kind": "trampoline",
+   "x": 12.0,
+   "y": -41.0,
+   "floor": -76.58,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.6
+  },
+  {
+   "id": 147,
+   "name": "MiniTramp02.Jump",
+   "kind": "trampoline",
+   "x": 13.0,
+   "y": 16.5,
+   "floor": -76.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -76.4
+  },
+  {
+   "id": 150,
+   "name": "MiniTramp04.Jump",
+   "kind": "trampoline",
+   "x": -3.5,
+   "y": -29.5,
+   "floor": -75.38,
+   "half": [
+    0.6,
+    0.6
+   ],
+   "height": 0.4,
+   "centre_z": -75.4
+  }
+ ]
+}

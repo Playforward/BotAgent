@@ -1,0 +1,885 @@
+{
+  "game": "Gotham City Impostors",
+  "title_ids": [
+    "NPUB30252"
+  ],
+  "app_version": "01.06",
+  "ppu_hash": "PPU-c88d578142531dce51cd40f312558c677331b2c0",
+  "notes": "Addresses are from the decrypted 1.06 EBOOT (RE-Work/gci/v106/EBOOT.elf); see RE-Work/gci/NOTES.md.",
+  "hook": {
+    "address": "0x007dc0cc",
+    "original": "0xf821f921",
+    "what": "CGameServerShell vtable slot 0x44 (0x7dc0cc), the host server's per-frame update: confirmed live 2026-12-07 (29.5 calls/s during a match, none in the lobby). First instruction stdu r1,-0x6e0(r1). r3 = the server shell."
+  },
+  "state_page": {
+    "address": "0x0f000000",
+    "size": "0x10000",
+    "what": "RPCS3 alloc page for struct agent_state; above the EBOOT (ends 0x1b27318). Worked live 2026-12-07."
+  },
+  "imports": {
+    "socket": "0x015d2468",
+    "sendto": "0x015d2448",
+    "recvfrom": "0x015d2328",
+    "bind": "0x015d24a8",
+    "setsockopt": "0x015d2428"
+  },
+  "world": {
+    "every": 1,
+    "list": {
+      "begin": "0x019c5b8c",
+      "end": "0x019c5b90",
+      "what": "CPlayerObj list: a vector of CPlayerObj* at +0xc/+0x10 of the static block 0x19c5b80 (pool 0x184ba48 slot -0x7f94). Every CPlayerObj destructor (0x8748f0, 0x875e14, 0x877318) erases itself from it; the level reset (near 0x87c220) clears it. A second list at +0x10c/+0x110 [guess: dying players] is not read. Seen live 2026-12-07: both players listed, state 0 -> 5 -> 1 and teams 0/1 as the match started."
+    },
+    "fields": [
+      {
+        "name": "state",
+        "type": "u8",
+        "path": [
+          "0x1320"
+        ],
+        "what": "ePlayerState: 0 none, 1 alive, 2 dead, 3/4 dying, 5 spectator. CPlayerObj vtable slots 22 IsDead (0x14975f4) and 23 IsAlive (0x14975dc) read this byte."
+      },
+      {
+        "name": "team",
+        "type": "u8",
+        "vcall": 85,
+        "what": "CPlayerObj::GetTeamID (vtable slot 85, 0x846ca4; CCharacter's returns 255). Called on the game's own code: client id -> team manager (0x91b55c). 255 = no team."
+      },
+      {
+        "name": "pos",
+        "type": "f32",
+        "count": 3,
+        "path": [
+          "0x4",
+          "0x14"
+        ],
+        "what": "The object handle (HOBJECT) at +4: CPlayerObj methods pass this+4 to the engine, e.g. GetObjectTransform (CLTServer vtable slot 23, 0x124ea8), which copies the position from handle +0x14 and the rotation from +0x20. The FEAR SDK's +8 (after m_pFirstAggregate) read zero live, so GCI's ILTBaseClass differs."
+      },
+      {
+        "name": "rot",
+        "type": "f32",
+        "count": 4,
+        "path": [
+          "0x4",
+          "0x20"
+        ],
+        "what": "LTObject rotation quaternion at +0x20 (x, y, z, w) [guess: component order from LTRotation]."
+      },
+      {
+        "name": "hp",
+        "type": "f32",
+        "path": [
+          "0x50"
+        ],
+        "what": "CDestructible m_fHitPoints. A live dump (2026-12-07) named the aggregates embedded in CPlayerObj by their vtables' typeinfo: CDestructibleCharacter at +0x24 (vtable 0x181c4d8), CArsenal at +0xf8. Hit points are CDestructible +0x2c, so player +0x50. CDestructible (vtable 0x181c408) ReadProp (0x7912e0) reads 'HitPoints', calls SetMaxHitPoints (slot 5, 0x790688, writes +0x30), then copies +0x30 into +0x2c. Live: 180 at spawn. [guess: not yet seen dropping on damage]"
+      },
+      {
+        "name": "hp_max",
+        "type": "f32",
+        "path": [
+          "0x54"
+        ],
+        "what": "CDestructible m_fMaxHitPoints at aggregate +0x30 (player +0x54); 180 live. See hp."
+      },
+      {
+        "name": "client",
+        "type": "u32",
+        "path": [
+          "0xfe0"
+        ],
+        "what": "CPlayerObj HCLIENT (SetClient 0x85f908 stores it). A seat's id is its HCLIENT, so this ties a player record to a seat."
+      },
+      {
+        "name": "net",
+        "type": "u32",
+        "path": [
+          "0xfe0",
+          "0x38",
+          "0x24"
+        ],
+        "what": "The player's network connection: HCLIENT (+0xfe0) -> connection record (Client +0x38) -> CBaseConn (+0x24). Every real client has one; a bot seat's is 0, so net == 0 with client != 0 marks a seat."
+      },
+      {
+        "name": "weapon",
+        "type": "u32",
+        "path": [
+          "0x120"
+        ],
+        "what": "CPlayerObj current weapon record (HRECORD), 0 = none: the fire handler (0x853c78) fires the arsenal's (+0xf8) weapon for this record, so a bot can only shoot once it is set. Read by 0x853c78 as param_1[0x48]."
+      },
+      {
+        "name": "weapon_cached",
+        "type": "u32",
+        "path": [
+          "0x144"
+        ],
+        "what": "CArsenal (player +0xf8) cached weapon record (+0x4c of the arsenal): the record whose slot is in weapon_slot. The fire and weapon change handlers (0x853c78, 0x852ee8) refresh it from the current weapon (+0x120)."
+      },
+      {
+        "name": "weapon_slot",
+        "type": "u16",
+        "path": [
+          "0x148"
+        ],
+        "what": "The arsenal slot (database record index in the weapons category, db vtable +0x94; the arsenal's weapon array at player +0x124 is by this index) of weapon_cached. Live 2026-12-08: host current 0x30a31478 = slot 13; all players own weapon objects for all 86 slots, owned ones have weapon +0x44 != 0 (0x937b44)."
+      }
+    ]
+  },
+  "seats": {
+    "what": "Bot seats (games/gci/seat.c): a bot is an engine client with a connection record but no network connection. Found 2026-12-07 from the 1.06 EBOOT and a live dump (RE-Work/gci/NOTES.md, 'Bot seat').",
+    "values": {
+      "SERVER_MGR_PTR": {
+        "value": "0x019485b4",
+        "what": "g_pServerMgr (CServerMgr*); pool slot -0x7ff0 of the hello handler's pool and -0x8000 of the new-client function's."
+      },
+      "SM_CLIENTS": {
+        "value": "0x480",
+        "what": "CServerMgr client list head (circular; +4 first node, node+8 = Client*); 0x1f9bc0 links new clients here."
+      },
+      "NEW_CLIENT": {
+        "value": "0x001f9bc0",
+        "what": "Engine new client (serverMgr, conn record, slot, local) -> Client*; called by the hello handler 0x115ae0."
+      },
+      "ALLOC": {
+        "value": "0x00012454",
+        "what": "Game operator new(size); 0x1f9bc0 allocates the Client with it."
+      },
+      "FREE": {
+        "value": "0x000120b8",
+        "what": "Game operator delete(ptr); pairs with ALLOC (0x00012454)."
+      },
+      "SHELL_PTR": {
+        "value": "0x01947d48",
+        "what": "Holds the game server shell: the hello handler loads *(pool-0x7fe8) = 0x1947948, then +0x400."
+      },
+      "SHELL_ON_ADD_CLIENT": {
+        "value": "0x1c",
+        "what": "Server shell vtable offset of OnAddClient (0x7c89e4 -> ServerConnectionMgr::OnAddClient 0x8f61e4); the hello handler calls it."
+      },
+      "CONNMGR_PTR": {
+        "value": "0x01acb200",
+        "what": "Holds the ServerConnectionMgr (0x7c89e4 loads it); 0x1acdfa0 live."
+      },
+      "CONNMGR_SLOTS": {
+        "value": "0xf8",
+        "what": "ServerConnectionMgr: array of GameClientData* by engine client id (OnAddClient stores it)."
+      },
+      "GCD_STATE_MACHINE": {
+        "value": "0x6d4",
+        "what": "GameClientData: ConnectionStateMachine* (vtable 0x1822130)."
+      },
+      "SM_SET_STATE": {
+        "value": "0x8",
+        "what": "ConnectionStateMachine vtable offset of SetState(machine, state); OnAddClient calls it with 3 (Hello) or 2 (Error)."
+      },
+      "SM_STATE": {
+        "value": "0x4",
+        "what": "ConnectionStateMachine: current state (12 = InWorld seen live for the host)."
+      },
+      "STATE_ERROR": {
+        "value": "2",
+        "what": "FEAR EClientConnectionState: Error (kicks after a delay)."
+      },
+      "STATE_LOGGED_IN": {
+        "value": "9",
+        "what": "LoggedIn: OnEnter marks security passed and goes to Loading (FinishClientConnect) [from FEAR; GCI's handler not read]."
+      },
+      "STATE_LOADED": {
+        "value": "11",
+        "what": "Loaded: the update moves to InWorld once the player exists; normally entered on the client's Loading reply."
+      },
+      "CLIENT_HELLO": {
+        "value": "0xc",
+        "what": "Client: hello data pointer (the hello handler stores it)."
+      },
+      "CLIENT_HELLO_LEN": {
+        "value": "0x10",
+        "what": "Client: hello data length (0x58 live)."
+      },
+      "CLIENT_ID": {
+        "value": "0x20",
+        "what": "Client: engine client id (byte)."
+      },
+      "CLIENT_FLAGS": {
+        "value": "0x24",
+        "what": "Client: flags (0x8b live for the host)."
+      },
+      "FLAG_GOT_HELLO": {
+        "value": "0x80",
+        "what": "Set by the hello handler; the engine's enter-world check (0x1fcc94) needs it."
+      },
+      "FLAG_LOCAL": {
+        "value": "0x2",
+        "what": "Set by 0x1f9bc0 for a local client (the host)."
+      },
+      "CLIENT_CONN": {
+        "value": "0x38",
+        "what": "Client: connection record."
+      },
+      "CONN_SIZE": {
+        "value": "0x38",
+        "what": "Connection record bytes copied from the host's (the next heap block follows at about +0x38 live)."
+      },
+      "CONN_LOCAL": {
+        "value": "0x21",
+        "what": "Connection record: local byte (1 for the host); the hello handler passes it to 0x1f9bc0."
+      },
+      "CONN_NET": {
+        "value": "0x24",
+        "what": "Connection record: the engine CBaseConn; SendToClient (0x11629c) does nothing when it is 0."
+      },
+      "CONN_LIST": {
+        "value": "0x28",
+        "what": "Connection record: an empty list head (points to itself live)."
+      },
+      "CONN_REFS": {
+        "value": "0x34",
+        "what": "Connection record: client count byte; 0x1f9bc0 increments it."
+      },
+      "HELLO_MIN": {
+        "value": "0x48",
+        "what": "Smallest hello length accepted as a NetClientData (the name and the id must fit)."
+      },
+      "HELLO_MAX": {
+        "value": "0x100",
+        "what": "Largest hello length copied."
+      },
+      "HELLO_NAME": {
+        "value": "0x0",
+        "what": "NetClientData: wide (u16) player name; OnAddClient's unique-name call takes 0x20 chars."
+      },
+      "HELLO_NAME_CHARS": {
+        "value": "0x20",
+        "what": "NetClientData: name length in u16 chars, NUL included."
+      },
+      "HELLO_ID": {
+        "value": "0x44",
+        "what": "NetClientData: a per-player id [guess: part of the player GUID; the host's value is also at Client+0x2c]."
+      },
+      "GCD_LAST_UPDATE": {
+        "value": "0x6c",
+        "what": "GameClientData: time of the client's last message; OnMessage (0x8e5d28) stamps it for non-local clients. Update (0x8ef830) boots the client (reason 6, time out, via 0x8ed4f8) when now - this >= the boot time (ServerConnectionMgr +0x100, or +0x104 during loading)."
+      },
+      "GCD_LAST_PING": {
+        "value": "0x70",
+        "what": "GameClientData: time of the server's last keepalive to the client (message 0xf5); Update stamps it every boot time / 4. seat_tick copies it into GCD_LAST_UPDATE each frame for seats, so a seat never times out."
+      },
+      "PLAYER_LIST_BEGIN": {
+        "value": "0x019c5b8c",
+        "what": "CPlayerObj* vector begin (same list as world.list); seat_tick finds a seat's player here."
+      },
+      "PLAYER_LIST_END": {
+        "value": "0x019c5b90",
+        "what": "CPlayerObj* vector end."
+      },
+      "PLAYER_CLIENT": {
+        "value": "0xfe0",
+        "what": "CPlayerObj: HCLIENT (SetClient 0x85f908 stores it; GetTeamID reads it)."
+      },
+      "PLAYER_STATE": {
+        "value": "0x1320",
+        "what": "CPlayerObj: state byte (1 alive, 5 spectator)."
+      },
+      "PLAYER_ALIVE": {
+        "value": "1",
+        "what": "Player state value: alive."
+      },
+      "PLAYER_GET_TEAM": {
+        "value": "0x154",
+        "what": "CPlayerObj vtable offset of GetTeamID (slot 85, 0x846ca4); 255 = none."
+      },
+      "PLAYER_IS_ALIVE": {
+        "value": "0x5c",
+        "what": "CPlayerObj vtable offset 0x5c (slot 23, IsAlive 0x14975dc); the InWorld handler puts a not-alive player in spectator mode."
+      },
+      "GCD_TEAM_REQUEST": {
+        "value": "0xa6",
+        "what": "GameClientData: requested team (ctor 255); the InWorld handler stores the client's team byte here before 0x8eeec0."
+      },
+      "GCD_LOADOUT_TOGGLE": {
+        "value": "0x3b0",
+        "what": "GameClientData: byte the InWorld handler sets to 1 before 0x8eeec0 (0x8eeec0 flips it) [purpose unknown]."
+      },
+      "GCD_IN_WORLD": {
+        "value": "0xa4",
+        "what": "GameClientData: in-world flag; the InWorld handler sets it after ClientInit succeeds (FEAR SetClientInWorld)."
+      },
+      "APPLY_TEAM": {
+        "value": "0x008eeec0",
+        "what": "(GameClientData) team and loadout: takes the team at GCD_TEAM_REQUEST and, if it is below the team count, calls the team manager's AddPlayer (0x91d588), UpdateClient (0x91bf94) and a notify (0x8ff200)."
+      },
+      "PLAYER_CLIENT_INIT": {
+        "value": "0x008473c0",
+        "what": "(CPlayerObj) -> bool: FEAR ClientInit; the InWorld handler (0x8f3434) calls it after the team."
+      },
+      "PLAYER_POST_INIT": {
+        "value": "0x006f5e60",
+        "what": "(CPlayerObj): called by the InWorld handler right after ClientInit succeeds."
+      },
+      "MISSION_MGR_PTR": {
+        "value": "0x019c96c8",
+        "what": "Holds the ServerMissionMgr: game state at +0x50 (the respawn case checks it), and the first argument of OnPlayerInWorld."
+      },
+      "MISSION_ON_PLAYER_IN_WORLD": {
+        "value": "0x00906704",
+        "what": "(ServerMissionMgr, CPlayerObj): the InWorld handler calls it after ClientInit."
+      },
+      "SET_SPECTATOR": {
+        "value": "0x008800e8",
+        "what": "(CPlayerObj, mode, force): spectator mode; the InWorld handler calls (player, 5, 0) when the player is not alive."
+      },
+      "GAME_STATE": {
+        "value": "0x50",
+        "what": "ServerMissionMgr: server game state; respawn requests are honoured in 5, 6 and 7 (message 112's case in 0x7dca78)."
+      },
+      "STATE_PLAYING_FIRST": {
+        "value": "5",
+        "what": "First game state in which respawn requests are honoured."
+      },
+      "STATE_PLAYING_LAST": {
+        "value": "7",
+        "what": "Last such state (5, 6 and 7 are the three the case checks)."
+      },
+      "RESPAWN_REQUEST": {
+        "value": "0x0086fca4",
+        "what": "(CPlayerObj): the respawn request handler (message 112). It checks can-respawn (0x84e038) itself; when too early it sends the client message 0x70 (dropped for a seat), else Respawn (vtable 0x258) after an optional loadout step."
+      },
+      "RESPAWN_EVERY": {
+        "value": "30",
+        "what": "Frames between a seat's respawn requests while it isn't alive (about 1 s at 30 Hz)."
+      },
+      "TEAM_MGR_SHELL_PTR": {
+        "value": "0x019c10a4",
+        "what": "Holds the game server shell (CGameServerShell): its team manager is at +TEAM_MGR, and it is SendPlayerInfo's first argument (0x846ca4, 0x8eeec0 and 0x8f16e0 reach it this way)."
+      },
+      "TEAM_MGR": {
+        "value": "0x13594",
+        "what": "Server shell: CTeamMgr (teams vector at +0x40/+0x44)."
+      },
+      "TEAM_COUNT": {
+        "value": "0x0091b1d8",
+        "what": "(CTeamMgr) -> number of teams; 0x8eeec0 checks the team against it."
+      },
+      "STATE_IN_WORLD": {
+        "value": "12",
+        "what": "FEAR EClientConnectionState InWorld (seen live for seats and the host)."
+      },
+      "PLAYER_HOBJECT": {
+        "value": "0x4",
+        "what": "CPlayerObj: object handle (player methods pass this+4 to CLTServer calls)."
+      },
+      "PLAYER_CLIENT_POS": {
+        "value": "0x1078",
+        "what": "CPlayerObj: last client position x, y, z; the position update 0x87adf0 stores it (and the spectator exit in 0x8800e8)."
+      },
+      "PLAYER_CLIENT_VEL": {
+        "value": "0x1084",
+        "what": "CPlayerObj: client velocity x, y, z, stored by 0x87adf0."
+      },
+      "PLAYER_RIGID_BODY": {
+        "value": "0x1880",
+        "what": "CPlayerObj: the player rigid body; 0x87adf0 calls RIGID_BODY_UPDATE(player + 0x1880, &pos) (FEAR m_PlayerRigidBody.Update(newPos))."
+      },
+      "RIGID_BODY_UPDATE": {
+        "value": "0x00e94b84",
+        "what": "(rigid body, LTVector*): moves the player's rigid body to the client's position."
+      },
+      "PLAYER_VIEW_ROT": {
+        "value": "0x10b4",
+        "what": "CPlayerObj: view rotation quaternion; Teleport (0x8681e4) copies the rotation here."
+      },
+      "PLAYER_VIEW_ROT2": {
+        "value": "0x10d0",
+        "what": "CPlayerObj: second copy of the view rotation, also written by Teleport."
+      },
+      "LTSERVER_PTR": {
+        "value": "0x01990de4",
+        "what": "Holds g_pLTServer (pool *(0x1914c50) - 0x7ff4)."
+      },
+      "LT_SET_OBJECT_POS": {
+        "value": "0x50",
+        "what": "g_pLTServer vtable offset of SetObjectPos(hObj, LTVector*): 0x87adf0 calls it when the client's position is far from the object's."
+      },
+      "LT_SET_OBJECT_ROT": {
+        "value": "0x48",
+        "what": "g_pLTServer vtable offset of SetObjectRotation(hObj, LTRotation*): Teleport calls it with the rotation."
+      },
+      "SEND_PLAYER_INFO": {
+        "value": "0x007cd3a0",
+        "what": "CGameServerShell SendPlayerInfo(shell, to client (0 = all), about client, type): message 0x6d with the unique name, insignia, team, loadout and flags. Hello's message handler (0x8f16e0, state 3) sends type 0 about a new client to every other client; GameClientData::Update and others send type 2."
+      },
+      "PI_JOIN": {
+        "value": "0",
+        "what": "Player info type the Hello handler sends for a new client (the client logs 'MID_PLAYER_INFO:MID_PI_JOIN - Adding client')."
+      },
+      "PI_UPDATE": {
+        "value": "2",
+        "what": "Player info type most callers send (updates)."
+      }
+    }
+  },
+  "bridge": {
+    "what": "For the PC bridge (bridge/): how game space maps to the brain's, which map packages are this game's, and the profile with its numbers.",
+    "units_per_metre": 100,
+    "up_axis": "y",
+    "up_axis_what": "LithTech: x right, y up, z forward, centimetres. Brain: x = game x, y = game z, z = game y, metres (RE-Work/gci/NOTES.md, map exporter).",
+    "yaw": "quat_y",
+    "yaw_what": "Player rotation is a quaternion (x, y, z, w) about +y; game yaw t = 2 atan2(qy, qw) turns +z toward +x, so brain yaw = pi/2 - t. [guess] from the LithTech convention; to be measured from a running player.",
+    "map_prefix": "gci_",
+    "map_suffix": "_tdm",
+    "profile": "../BotBrain/iteration/profiles/gci-tdm.json",
+    "eye_height": 70,
+    "eye_height_what": "[measured] game units from the player's position to its view position: the host's player +0x10a8 minus +0x1078 in y read 69 and 72 cm while walking (fielddiff, 2026-12-07).",
+    "gravity": 18.0,
+    "gravity_what": "Falling bodies (drops, the body's motor), m/s2. [data] Siren.gamedb Server/Player gravity -1800 cm/s2; the owner's trampoline bounces measured 17.5-18.6 (2026-12-09).",
+    "loadout": {
+      "client_data": {"pointer": "0x01acb200", "slots": "0xf8", "host_client": 0},
+      "grid": "0x368",
+      "table": "weapons.json",
+      "default_weapon": "Unarmed",
+      "what": "Arming bots with their loadout's primary. The host's GameClientData: ServerConnectionMgr *(0x1acb200), its +0xf8 = GameClientData by client id (the host is client 0, live 2026-12-07). The grid of the requested loadout (+0xa8, the one player_info copies) is at loadout +0x270 +0x50 = GameClientData +0x368: 5 slots x 3 bytes (slot s: bytes s, 5+s, 10+s = entry, configuration, skin [guess]; 0xe63c58, 0xe6569c). weapons.json (RE-Work/gci/tools/weapontable.py from Siren.gamedb) turns entry + configuration into the weapon's arsenal index. default_weapon: the weapon the host gives at a respawn (live 2026-12-08: slot 36, Unarmed): bots never copy it and do not shoot or reload with it."
+    },
+    "playing": {
+      "pointer": "0x019c96c8",
+      "offset": "0x50",
+      "states": [5, 6, 7],
+      "what": "ServerMissionMgr (*0x19c96c8) game state at +0x50; the host honours respawn requests only in 5, 6 and 7 (message 112, OnMessage 0x7dca78), taken as the states a match is played in [static]. Outside them the bridge holds the bots (no messages): live 2026-12-10 the host leaked memory once the match had ended while the bots ran on, and crashed 4 minutes later. Live 2026-12-11 East End: 5 from the start (no warm-up state seen), 7 for the last 6 s of play, 8 from the end-of-match scene on [measured]. Holding the bots in 8 did not stop the host's memory growing there (JOURNAL 2026-12-11)."
+    },
+    "moves": "messages",
+    "moves_what": "How bots move: 'messages' (the player update, relay type 9, games/gci via GciPlayerUpdate) or 'direct' (relay type 8, memory writes in seat.c).",
+    "messages": {
+      "what": "Client messages the bridge sends for each bot, as op lists for the seat message (relay type 9; bridge/MessageTemplate.cs). Ops: [\"bits\", value, n]; [\"value\", seat value index, n]; [\"struct\", serializer, source]; [\"field\", n, source]; [\"text\", writer method, text] (encoded by the method's \"chars\": 8, or 16-bit big-endian); [\"floats\", vector] (raw, 96 bits). A source is \"host+0x..\" (the host player's GameClientData) or \"seat+0x..\" (the bot's own). Text and values may name a bot property: {name}.",
+      "player_info": {
+        "what": "Client message 103, the player info a console sends when it picks a class (sender 0xc9ef18, host 0x7d7950 -> 0x84f6b8): it sets the bot's loadout, which 0x6f5e60 applies to its player. The host's own data stands in for what the console takes from its profile: the bot copies the host player's loadout, insignia and the rest. The host's check (0x8e2978) only needs the seat's hello data (LTServer +0x204, GetClientData), which seat_open copied from the host.",
+        "ops": [
+          [
+            "bits",
+            103,
+            8
+          ],
+          [
+            "text",
+            "wstring",
+            "{name}"
+          ],
+          [
+            "bits",
+            1,
+            1
+          ],
+          [
+            "bits",
+            3,
+            2
+          ],
+          [
+            "struct",
+            "loadout",
+            "host+0xa8"
+          ],
+          [
+            "struct",
+            "insignia",
+            "host+0x6c0"
+          ],
+          [
+            "field",
+            8,
+            "host+0x91"
+          ],
+          [
+            "field",
+            8,
+            "host+0x92"
+          ],
+          [
+            "field",
+            1,
+            "host+0x93"
+          ],
+          [
+            "struct",
+            "block_7c",
+            "host+0x790"
+          ],
+          [
+            "bits",
+            0,
+            32
+          ],
+          [
+            "text",
+            "string",
+            ""
+          ]
+        ],
+        "ops_what": "In the console's order: id; name (16-bit; 0x8e6d48); 1 bit = 1 (GameClientData +0x3b0, apply the loadout even if unchanged [guess: the console's 'changed' flag]); team 3 = none (keep: the host picks the player's own team when the mode has teams); loadout; insignia; u8 +0x91, u8 +0x92, bit +0x93 [unknown meaning; the host's]; the 0x7c block; u32 (0x8e285c: GameClientData +0xa0, and LTServer +0x200 for the client when non-zero; 0 leaves it); 8-bit text (0x8f23fc, GameClientData +0x6d8 [unknown: maybe a clan tag]; empty)."
+      },
+      "shot": {
+        "what": "Client message 133, one weapon shot (console 0xef84a8 when no weapon / target is named; host 0x853c78 reads it with 0xef8868 and fires the player's current weapon, 0x932a24). {seed}, {time} (seat value 1, the server clock), {eye} (the bot's view position, raw floats) and {aim} (unit direction, raw floats) are filled per shot.",
+        "ops": [
+          [
+            "bits",
+            133,
+            8
+          ],
+          [
+            "bits",
+            0,
+            1
+          ],
+          [
+            "bits",
+            "{seed}",
+            8
+          ],
+          [
+            "bits",
+            1,
+            8
+          ],
+          [
+            "bits",
+            0,
+            8
+          ],
+          [
+            "value",
+            1,
+            32
+          ],
+          [
+            "floats",
+            "{eye}"
+          ],
+          [
+            "floats",
+            "{aim}"
+          ]
+        ],
+        "ops_what": "id; 1 bit 0 (no extra byte: host +0x54); u8 random seed (+0x64); u8 perturb count 1 (+0x65) [guess]; u8 perturb 0 (+0x38, byte / 255: 0 = no spread) [guess]; u32 fire time = server clock (+0x58) [guess]; fire position, 96 bits raw (host +0xc and the flash position +0x18); path, 96 bits raw (host +0x0: unit direction, as FEAR's WeaponFireInfo vPath) [guess]."
+      },
+      "equip": {
+        "what": "Client message 129, change weapon (host: OnMessage case 129 at 0x7dd424, inline: the sender's player, ReadDatabaseRecord weapon (category db +0x108) and ammo (+0x10c), then CPlayerObj change weapon 0x847224 -> arsenal 0x93ca10(player +0xf8, weapon, ammo, 0, 1), which sets the current weapon (player +0x120); 0x7d6350 is the same read for another path). A bot sends it while alive with no current weapon, after its player info, as a console picks its weapon after spawning. {weapon_slot}: the host player's current weapon slot (world weapon_slot, when weapon_cached is its current weapon); the bot owns it, having copied the host's loadout. (Live 2026-12-08: 152 is not this; its bit-0 path reloads (0x9313f0), its bit-1 path fires a weapon once.)",
+        "ops": [
+          [
+            "bits",
+            129,
+            8
+          ],
+          [
+            "bits",
+            "{weapon_slot}",
+            16
+          ],
+          [
+            "bits",
+            65535,
+            16
+          ]
+        ],
+        "ops_what": "id; weapon record as WriteDatabaseRecord writes it (0x1e181c: u16 index, 0xffff none); ammo record none (0x93ca10 takes 0 as in the fire handler's own change)."
+      },
+      "reload": {
+        "what": "Client message 152 with its first bit clear: a reload (console sender 0xb2cbc0; host 0x852ee8: the player must be alive; if it owns the weapon, 0x9313f0 refills that weapon's clip from the database's clip size, and 0x9394cc stores it in the ammo table). {weapon_slot} is the bot's current weapon's arsenal slot (world weapon_slot, when weapon_cached is the current weapon).",
+        "ops": [
+          [
+            "bits",
+            152,
+            8
+          ],
+          [
+            "bits",
+            0,
+            1
+          ],
+          [
+            "bits",
+            "{weapon_slot}",
+            16
+          ],
+          [
+            "bits",
+            65535,
+            16
+          ],
+          [
+            "bits",
+            0,
+            1
+          ]
+        ],
+        "ops_what": "id; 1 bit 0 (reload; 1 = fire it once and switch back); weapon (database record index, category db +0x108, as message 129); ammo (db +0x10c; 0xffff none); 1 bit 0 (1 = change ammo type to that record, 0x9392f0)."
+      }
+    },
+    "launch": {
+      "what": "Launch pads (the level's JumpVolumes; RE-Work/gci/tools/wld.py points.json \"launch_pads\", and launchlinks.py writes games/gci/pads/<map>.json for the bridge). A console flies its own player, so the body flies a bot that steps on a pad along the same arc: up at speed_up, gravity down, the run speed across kept by keep_across, then steered in the air at air_accel up to air_max. Only the kinds listed here launch bots (a pad's LaunchVector picks it).",
+      "kinds": [
+        {
+          "name": "trampoline",
+          "launch_vector": 4.729843,
+          "speed_up": 20.8,
+          "gravity": 18.3,
+          "keep_across": 0.2,
+          "air_accel": 4.5,
+          "air_max": 9.0,
+          "what": "MiniTramp / Trampoline pads. [measured] by the owner's player on East End, 2026-12-09 (BotAgent/out/track-bounce-1.csv, RE-Work/gci/tools/bounce.py): 9 bounces on MiniTramp03 gave 20.4-21.1 m/s up and gravity 17.5-18.6 m/s2, with a top about 12.2 m above the take-off; running in at 5.4 m/s left about 1 m/s across; steering in the air then took it to 5 m/s at 0.9 s and 8-9 m/s at 1.5-1.8 s (air_accel rough; air_max [guess]: not reached)."
+        },
+        {
+          "name": "jump",
+          "speed_up": 9.0,
+          "gravity": 18.0,
+          "keep_across": 1.0,
+          "air_accel": 4.5,
+          "air_max": 9.0,
+          "what": "A player's own jump, flown when a bot takes a jump link (the map tool's area 6). speed_up [data] Server/Player JumpSpeed 900 cm/s; gravity [data] -1800 cm/s2; air_accel [measured, rough] the trampoline flights' steering; air_max [guess]; keep_across 1 [guess: a jump keeps the run speed]. The maps are built with the same numbers: map tool --jump 9,18,4.5,9 (with --max-drop 12: the owner says GCI has no fall damage, 2026-12-10)."
+        }
+      ],
+      "not_yet": "Skate jumps (LaunchVector 5.408776 / 5.340708) launched the owner only on roller skates (16-18 m/s up, 11-20 m/s across); on foot they were a small hop. Bots have no skates, so skate jumps are left out."
+    }
+  },
+  "anims": {
+    "what": "Bot animation (games/gci/seat.c seat_animate): on each seat move the agent sets these tracker layers by animation name, with the layer weight for standing still or moving (position changed since the last move). A real client does this itself and sends its trackers in the player update (message 100 flag 16, 0x84fd10); for a seat nothing does, so every layer plays 'base', the bind pose (the T-pose). Engine layout: RE-Work/gci/NOTES.md 'Animation'. Only networked trackers reach clients (tracker +0x19 bit 0x40 clear; set once by AddTracker 0x1ee3cc): 0x16 (lower body) and 0x1a (upper body) on players. The run layers 0x17/0x1b are local, so a bot runs by changing the animation on the networked layers, at weight 1. Live 2026-12-07: zeroing 0x16/0x1a while moving left the bot in the bind pose.",
+    "values": {
+      "MODEL_PTR": {
+        "value": "0x01aa8714",
+        "what": "ILTModel holder (CLTModelServer instance pointer, vtable 0x17fd470)."
+      },
+      "GET_ANIM_INDEX": {
+        "value": "0x100",
+        "what": "ILTModel::GetAnimIndex(this, obj, name, &index) vtable offset; 0 = found."
+      },
+      "SET_CUR_ANIM": {
+        "value": "0x10c",
+        "what": "Server SetCurAnim(this, obj, tracker, anim, reset) 0x1fee40."
+      },
+      "SET_LOOPING": {
+        "value": "0x124",
+        "what": "SetLooping(this, obj, tracker, on) 0x1ff280."
+      },
+      "SET_PLAYING": {
+        "value": "0x12c",
+        "what": "SetPlaying(this, obj, tracker, on) 0x1ff144 (tracker +0x19 bit 0)."
+      },
+      "MARK_CHANGED": {
+        "value": "0x0011afd4",
+        "what": "Engine object change mark (server mgr, obj, flags); the model setters call it with 0x20 when the tracker is networked, so clients get the change."
+      },
+      "MARK_ANIM": {
+        "value": "0x20",
+        "what": "Change flag for animation."
+      },
+      "OBJ_TRACKERS": {
+        "value": "0x138",
+        "what": "Model instance tracker list head (circular, +4 first, node +8 = tracker); 0xcc4b8."
+      },
+      "TRACKER_NODE": {
+        "value": "0x8",
+        "what": "List node: tracker pointer."
+      },
+      "TRACKER_WEIGHT": {
+        "value": "0x10",
+        "what": "Tracker blend weight (f32)."
+      },
+      "TRACKER_ID": {
+        "value": "0x18",
+        "what": "Tracker id (u8; 0xff main)."
+      },
+      "TRACKER_FLAGS": {
+        "value": "0x19",
+        "what": "Tracker flags: bit 0 playing, bit 1 looping, bit 6 (0x40) not networked."
+      },
+      "TRACKER_ANIM": {
+        "value": "0x3c",
+        "what": "Current animation index (u16)."
+      },
+      "NAME_MAX": {
+        "value": "32",
+        "what": "Longest animation name, with its NUL."
+      }
+    },
+    "layers": [
+      {
+        "tracker": "0x16",
+        "what": "lower body (networked)",
+        "still": [
+          "mpIdle",
+          1.0,
+          505
+        ],
+        "moving": [
+          "mpRun_F_Fast",
+          1.0,
+          275
+        ],
+        "weight_set": 1,
+        "air": [
+          "mpFall",
+          1.0,
+          102
+        ],
+        "air_up": [
+          "mpJump",
+          1.0,
+          100
+        ]
+      },
+      {
+        "tracker": "0x1a",
+        "what": "upper body (networked)",
+        "still": [
+          "mpAim_AssaultRifle",
+          1.0,
+          2618
+        ],
+        "moving": [
+          "mpAimRun_AssaultRifle",
+          1.0,
+          1018
+        ],
+        "weight_set": 0,
+        "reload": [
+          "mpReload_AssaultRifle",
+          1.0,
+          1102
+        ]
+      }
+    ],
+    "layers_what": "Each state: [animation name, weight, animation-tree node id]. The node id is what the player update's second u16 carries per tracker (console 0xa3b7a8 via 0xdc8b28: the global animation-tree node, sizes of the trees before it + node + 1; 0 = none) and what the host stores at tracker +0x48. [measured] from the host's own player, 2026-12-08 (scratchpad nodesample): mpIdle 505, mpRun_F_Fast 275, mpAim_AssaultRifle 2618 (also 1718 in another state), mpAimRun_AssaultRifle 1018; other runs: mpWalk_F 345, mpSprint_Full 199, mpRun_FL 245, mpRun_FR 255, mpRun_L 283, mpRun_R 267, mpRun_B 263, mpRun_BL 265, mpFall 102, mpJump 100, mpCrouch_Idle 367; upper: mpSprint_AssaultRifle 1002, mpFire_AssaultRifle 358, mpReload_AssaultRifle 1102. Not yet known whether ids differ between body types.",
+    "weight_set_what": "Each layer's weight set (tracker +0x14, the body-part mask; ILTModel +0x150/+0x158): the player update carries it per tracker as a u32, and the host applies it. [measured] the host's own player: 0x16 (legs) 1, 0x1a (upper body) 0, unused layers 3, 0x29 4. All ones in the update left -1 (no mask) on the bots, so both full-body animations hit the whole skeleton: mangled bodies, 2026-12-08.",
+    "reload_what": "A layer's optional \"reload\": [name, weight, node, length ms], played once while the bot reloads (the bridge sends it in the player update). mpReload_AssaultRifle node 1102 [measured, the host's own reload, 2026-12-08]. Length: the animation's last keyframe (ILTModel vtable +0x130 GetCurAnimLength 0x1eba1c -> 0xbee90: animation +0xc keyframes, +0x10 count, time = low 24 bits); not measured yet, so the bridge waits the profile's reload_s [guess].",
+    "air_what": "A layer's optional \"air\": played while the body flies a bot from a launch pad (bridge launch). mpFall node 102 [measured on the host's player, 2026-12-08]; which animation a console plays on a trampoline is not measured [guess]. \"air_up\": played while going up (a jump or a trampoline's rise): mpJump node 100 [measured on the host's player, 2026-12-08]."
+  },
+  "messages": {
+    "what": "Seat messages (relay type 9, docs/PROPOSAL-SEAT-MESSAGES.md): the agent builds a game message with the engine's writer and hands it to the server shell's OnMessage as if the seat's client sent it. Mapped in RE-Work/gci/NOTES.md 'Client messages'. Seat values (MSG_OP_VALUE, games/gci/seat.c seat_value): 0 movement code (GameClientData +0x711), 1 server time ms (LTServer +0x244). Seat sources (MSG_OP_STRUCT / MSG_OP_FIELD, seat_source): an offset into the host player's GameClientData, or the seat's own with bit 15 set.",
+    "values": {
+      "COMMON_PTR": {
+        "value": "0x01aa871c",
+        "what": "CLTCommonServer holder (instance vtable 0x17fd408)."
+      },
+      "CREATE": {
+        "value": "0x38",
+        "what": "CLTCommonServer CreateMessage(this, &writer, 0, 0, 0) (0x1fe24c), as SendPlayerInfo 0x7cd3a0 calls it."
+      },
+      "ADD_REF": {
+        "value": "0x8",
+        "what": "Message AddRef (writer and reader)."
+      },
+      "RELEASE": {
+        "value": "0xc",
+        "what": "Message Release (writer and reader)."
+      },
+      "WRITE_BITS": {
+        "value": "0x30",
+        "what": "Writer WriteBits(this, value, bits)."
+      },
+      "WRITE_DATA": {
+        "value": "0x38",
+        "what": "Writer WriteData(this, ptr, bits)."
+      },
+      "READ": {
+        "value": "0x28",
+        "what": "Writer Read() -> CLTMessage_Read_Server (0x1027a84)."
+      },
+      "MODEL_PTR": {
+        "value": "0x01aa8714",
+        "what": "ILTModel holder (CLTModelServer)."
+      },
+      "GET_ANIM_INDEX": {
+        "value": "0x100",
+        "what": "ILTModel::GetAnimIndex(this, obj, name, &index)."
+      },
+      "SHELL_ON_MESSAGE": {
+        "value": "0x4c",
+        "what": "CGameServerShell (vtable 0x181d3f0) OnMessage(this, client, message) 0x7dca78; the shell is *SEAT_SHELL_PTR."
+      },
+      "GCD_MOVE_CODE": {
+        "value": "0x711",
+        "what": "GameClientData movement code (u8): the player update's position part must repeat it (0x87adf0), else 'Invalid client movement code received.'"
+      },
+      "LTSERVER_PTR": {
+        "value": "0x01990de4",
+        "what": "ILTServer holder (CLTServer, vtable 0x17f8ee8)."
+      },
+      "LT_TIME_MS": {
+        "value": "0x244",
+        "what": "CLTServer GetTime in ms (0x120b8c, no arguments): the clock a player update's time is checked against. The teleport/respawn code 0x861420 stores it in player +0x1090, and 0x87b498 drops updates older than that."
+      },
+      "GCD_SIZE": {
+        "value": "0x13fc",
+        "what": "GameClientData bytes the struct / field operations may read: at least this much, as SendPlayerInfo (0x7cd3a0) reads up to +0xefc + 0x500. [measured from code; the allocation may be larger]"
+      }
+    },
+    "writer_methods": [
+      {
+        "name": "comp_vector",
+        "offset": "0x4c",
+        "what": "WriteCompLTVector(this, const LTVector *) 0xff6604 -> 0x1e1684 (32, 16, 16, 8 bits); read by reader +0x58."
+      },
+      {
+        "name": "comp_rotation",
+        "offset": "0x54",
+        "what": "WriteCompLTRotation(this, const LTRotation *) 0xff62b8 -> 0x1e1968 (3 or 6 bytes); read by reader +0x60."
+      },
+      {
+        "name": "string",
+        "offset": "0x44",
+        "what": "WriteString(this, const char *) 0xf3aac, 8-bit chars; read by reader +0x50 (buf, max).",
+        "chars": 8
+      },
+      {
+        "name": "wstring",
+        "offset": "0x48",
+        "what": "WriteWString(this, const u16 *) 0xf3b34, 16-bit chars (big-endian); read by reader +0x54 (buf, max).",
+        "chars": 16
+      },
+      {
+        "name": "block_7c",
+        "offset": "0x6c",
+        "what": "Writes a 0x7c-byte block (1 bit, u8, 0x380 bits, u8) 0x1e1790; read by reader +0x78."
+      }
+    ],
+    "serializers": [
+      {
+        "name": "loadout",
+        "function": "0xe24d20",
+        "size": "0x310",
+        "what": "The player loadout writer (data, writer): two weapon sets at +0 and +0x138, a sub-struct at +0x270, +0x2e8; the console's player info sender (0xc9ef18) and the host's SendPlayerInfo (0x7cd3a0) both use it; the host reads it with 0xe24a68 into a 0x310-byte struct. Called on a GameClientData's +0xa8 (requested) or +0x3b8 (applied) loadout."
+      },
+      {
+        "name": "insignia",
+        "function": "0xe1b0e8",
+        "size": "0xc",
+        "what": "Insignia writer (data, writer) on GameClientData +0x6c0: {u8 *bits, u32 count, u8 ready}, one bit per entry; reader 0xe1b1a8."
+      },
+      {
+        "name": "block_7c",
+        "writer_method": "block_7c",
+        "size": "0x7c",
+        "what": "The 0x7c-byte block the player info carries (host stores it at GameClientData +0x790; the console takes it from LTClient vtable +0x2a4)."
+      }
+    ]
+  },
+  "log": {
+    "what": "Log hooks (runtime/log.c): the engine's log function is compiled out but still called, and the game prints its own errors through a console-gated printer. Each hooked function gets its own calloc block that hands the call's arguments to the agent, which formats them and sends them to the bridge (relay type 10).",
+    "level_ptr": "0x01956ed8",
+    "level": "3",
+    "level_what": "Engine log level (int): ILT methods call the log only above 1 (warnings above 2). Read from the slot -0x7ff4 of their pool (0x190a694). The agent raises it at start.",
+    "hooks": [
+      {
+        "name": "engine",
+        "address": "0x00034c48",
+        "original": "0x4e800020",
+        "format_reg": 0,
+        "what": "Engine log (empty stub, blr): printf-style, e.g. ('LT ERROR: %s returned %s (%s)', 'ILTModel::GetSocket', 'LT_INVALIDPARAMS', ' '). 917 callers."
+      },
+      {
+        "name": "game",
+        "address": "0x00e152d0",
+        "original": "0xf821fb51",
+        "format_reg": 1,
+        "what": "Game debug print (level, format, ...): formats and prints to the console when a console variable allows. 61 callers, e.g. 'Invalid client movement code received.' from the position handler."
+      }
+    ]
+  }
+}
