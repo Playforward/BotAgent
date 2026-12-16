@@ -7,7 +7,10 @@ Puts one person at the first team-0 spawn of a level's points file (RE-Work/gci/
 heartbeats and world messages at 30 Hz with the GCI record layout (games/gci/game.json world), opens a seat for every
 seat open (alive at a spawn of its team a second later), and applies every seat move to that seat's record, as the
 host's server does. Seat messages: a player update (id 100) moves the seat; a player info (103) arms it (world
-field weapon); shots (133) are counted with their aim; reloads (152) are counted. Prints each seat's distance walked, info and shots at the end.
+field weapon) and sets what it owns: the primary of the grid it serializes (the host's, or with a "set" (op 9) and a
+seat+0xa8 loadout the seat's own, as the host's setter does), its secondary, and Unarmed; an equip (129) takes only an owned weapon;
+shots (133) are counted with their aim and perturb byte and spend the weapon's ammo (weapons.json "ammo"); the
+level's care stations (games/gci/supply.json) refill a seat standing in one as the host does; reloads (152) are counted. Prints each seat's distance walked, info and shots at the end.
 The person stands still.
 """
 import argparse
@@ -44,7 +47,31 @@ def main():
     ap.add_argument('--grid', default='00000000000200000000000000000000'[:30], help='the host\'s loadout grid, 15 bytes hex '
                     '(slot s: entry s, configuration 5+s); default primary AssaultRifle configuration 2 = index 13')
     a = ap.parse_args()
-    gj = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'games', 'gci', 'game.json')))['bridge']
+    gdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'games', 'gci')
+    gj = json.load(open(os.path.join(gdir, 'game.json')))['bridge']
+    table = json.load(open(os.path.join(gdir, 'weapons.json')))
+    wnames = table['weapons']
+    ammo_of = table.get('ammo') or [None] * len(wnames)
+    refill_of = table.get('refill') or [None] * len(wnames)
+    care = table.get('care_station') or {'radius_cm': 300, 'update_ms': 400}
+    supply_path = os.path.join(gdir, 'supply.json')
+    level = os.path.basename(a.points).split('.')[0]
+    stations = (json.load(open(supply_path))['maps'].get(f'gci_{level}_tdm', []) if os.path.exists(supply_path) else [])
+    next_care = 0.0
+
+    def primary_of(grid):
+        """The arsenal index a grid's primary gives (entry byte 0, configuration byte 5; the Joker side)."""
+        try:
+            return table['slots'][0]['entries'][grid[0]]['configs'][grid[5]][0]
+        except (IndexError, TypeError):
+            return None
+
+    def secondary_of(grid):
+        """The arsenal index a grid's secondary gives (entry byte 1, configuration byte 6; the Joker side)."""
+        try:
+            return table['slots'][1]['entries'][grid[1]]['configs'][grid[6]][0]
+        except (IndexError, TypeError):
+            return None
     gate, lo = gj.get('playing'), gj.get('loadout')
     MISSION, MGR, SLOTS, HOST_GCD = 0x30100000, 0x30200000, 0x30210000, 0x30300000
     REC = lambda slot: 0x30a30000 + slot * 0x88  # a weapon record per arsenal index
@@ -75,7 +102,7 @@ def main():
 
     def seat_message(d, base, seat, nops, now):
         """One seat message's operations from offset base: what a game's server would do with it."""
-        o, datas, anims, mid, ops, bitvals = base, [], [], None, [], []
+        o, datas, anims, mid, ops, bitvals, ops_src = base, [], [], None, [], [], []
         for _ in range(nops):
             op, n, arg = d[o], d[o + 1], struct.unpack_from('>H', d, o + 2)[0]
             ops.append(op)
@@ -85,7 +112,18 @@ def main():
                     mid = bitvals[0]
                 o += 8
             elif op in (6, 7):
+                if op == 6:
+                    ops_src.append(arg)
                 o += 4
+            elif op == 9:  # set: bytes into the seat's own client data (seat+.. only)
+                nb = struct.unpack_from('>H', d, o + 4)[0]
+                if arg & 0x8000:
+                    for p in players:
+                        if p['client'] == seat:
+                            p.setdefault('gcd', {})[arg & 0x7fff] = bytes(d[o + 8:o + 8 + nb])
+                else:
+                    print('set into the host\'s client data: refused', flush=True)
+                o += 8 + ((nb + 3) & ~3)
             elif op == 8:
                 o += 4 + ((arg + 3) & ~3)
             elif op == 2:
@@ -109,11 +147,18 @@ def main():
                     p['info'] = p.get('info', 0) + 1
                     p.setdefault('weapon', REC(DEFAULT))
                     p['info_ops'] = ops
+                    own = bool(ops_src) and ops_src[0] & 0x8000 and 0x368 in p.get('gcd', {})
+                    grid = p['gcd'][0x368] if own else bytes.fromhex(a.grid)
+                    prim = primary_of(grid)
+                    sec = secondary_of(grid)
+                    p['owned'] = {DEFAULT} | {w for w in (prim, sec) if w is not None}
+                    if own:
+                        p['own_primary'] = wnames[prim] if prim is not None else '?'
         elif mid == 129:
             for p in players:
                 if p['client'] == seat:
                     slot = bitvals[1]  # u8 129, u16 weapon index, u16 ammo
-                    if slot in (13, DEFAULT):  # what the copied loadout owns (AssaultRifleReflex) and Unarmed
+                    if slot in p.get('owned', {DEFAULT}):  # what its loadout gives, and Unarmed
                         p['weapon'] = REC(slot)
                     p['equips'] = p.get('equips', 0) + 1
                     p.setdefault('equipped', collections.Counter())[slot] += 1
@@ -132,9 +177,18 @@ def main():
                         p['shot_in_reload'] = p.get('shot_in_reload', 0) + 1
                     p['shots'] = p.get('shots', 0) + 1
                     p['cached'] = p.get('weapon', 0)
+                    # As CWeapon::Fire: nothing is fired once the weapon's ammo total (spawn amount) is spent.
+                    slot = (p.get('weapon', 0) - 0x30a30000) // 0x88 if p.get('weapon') else None
+                    if slot is not None and 0 <= slot < len(ammo_of) and ammo_of[slot]:
+                        left = p.setdefault('ammo_left', {}).get((p['id'], slot), ammo_of[slot][0])
+                        if left <= 0:
+                            p['shots_dry'] = p.get('shots_dry', 0) + 1
+                        p['ammo_left'][(p['id'], slot)] = left - 1
                     if p.get('weapon') == REC(DEFAULT):
                         p['shots_unarmed'] = p.get('shots_unarmed', 0) + 1
                     p['aim_len'] = math.hypot(*aim)
+                    if len(bitvals) > 4:
+                        p.setdefault('perturbs', []).append(bitvals[4])
                     p['eye_dy'] = eye[1] - p['pos'][1]
         elif mid == 100 and datas:
             x, y, z = struct.unpack('>3f', datas[0])
@@ -247,6 +301,20 @@ def main():
             players.append(dict(id=seat + 0x10, state=1, team=team, pos=game(sp), rot=[0, 0, 0, 1], client=seat, net=0,
                                 name=name))
             start[seat] = list(players[-1]['pos'])
+        if stations and now >= next_care:
+            # As the level's care stations: every update_ms, anyone within radius_cm gets its held weapon's refill.
+            next_care = now + care['update_ms'] / 1000
+            for p in players:
+                slot = (p.get('weapon', 0) - 0x30a30000) // 0x88 if p.get('weapon') else None
+                if p['state'] != 1 or slot is None or not (0 <= slot < len(ammo_of)) or not ammo_of[slot] or not refill_of[slot]:
+                    continue
+                if not any(math.dist(p['pos'], st['pos']) <= care['radius_cm'] for st in stations):
+                    continue
+                key = (p['id'], slot)
+                left = p.setdefault('ammo_left', {}).get(key, ammo_of[slot][0])
+                if left < ammo_of[slot][1]:
+                    p['ammo_left'][key] = min(ammo_of[slot][1], left + refill_of[slot])
+                    p['refills'] = p.get('refills', 0) + 1
         frame += 1
         if frame % 30 == 0:
             s.sendto(struct.pack('>IHHIIII', MAGIC, VERSION, 1, seq, frame, 0x01990de8, 0), bridge)
@@ -255,9 +323,10 @@ def main():
             hist = p.setdefault('hist', [])
             hist.append(list(p['pos']))
             del hist[:-(a.lag + 1)]
-        body = b''.join(struct.pack('>IB3xB3x3f4fffIIIIH2x', p['id'], p['state'], p['team'], *p['hist'][0], *p['rot'], 100.0,
-                                    100.0, p['client'], p['net'], p.get('weapon', 0), p.get('cached', 0), (p['cached'] - 0x30a30000) // 0x88 if p.get('cached') else 0) for p in players)
-        s.sendto(struct.pack('>IHHIIHH', MAGIC, VERSION, 2, seq, frame, len(players), 68) + body, bridge)
+        body = b''.join(struct.pack('>IB3xB3x3f4fffIIIIH2xB3x', p['id'], p['state'], p['team'], *p['hist'][0], *p['rot'], 100.0,
+                                    100.0, p['client'], p['net'], p.get('weapon', 0), p.get('cached', 0), (p['cached'] - 0x30a30000) // 0x88 if p.get('cached') else 0,
+                                    p.get('crouched', 0)) for p in players)
+        s.sendto(struct.pack('>IHHIIHH', MAGIC, VERSION, 2, seq, frame, len(players), 72) + body, bridge)
         seq += 1
         time.sleep(max(0, 1 / 30 - (time.monotonic() - now)))
     print(f"relay v2: {stats['batches']} batches, {stats['messages']} seat messages, {stats['reliable']} reliable run once, "
@@ -278,7 +347,14 @@ def main():
               f"ends {d:5.1f} m from its spawn, animations {sorted(p.get('anims', []))}, info x{p.get('info', 0)} "
               f"ops {p.get('info_ops')}, equips {p.get('equips', 0)}, shots {p.get('shots', 0)} (unarmed {p.get('shots_unarmed', 0)}), reloads {p.get('reloads', 0)} by slot {dict(p.get('reload_slots', {}))}, equipped {dict(p.get('equipped', {}))} "
               f"(shots under 0.5 s after one {p.get('shot_in_reload', 0)}) (aim length {p.get('aim_len', 0):.3f}, "
-              f"eye +{p.get('eye_dy', 0):.0f})")
+              f"eye +{p.get('eye_dy', 0):.0f}); own primary {p.get('own_primary', '-')}, perturb "
+              + (f"mean {sum(p['perturbs']) / len(p['perturbs']):.0f} max {max(p['perturbs'])}" if p.get('perturbs') else '-'))
+    held = collections.Counter(wnames[s] for p in latest.values() for s, n in p.get('equipped', {}).items() for _ in range(n))
+    owned = collections.Counter(p.get('own_primary', '(host copy)') for p in latest.values())
+    print(f"own primaries: {dict(owned)}; equips by weapon: {dict(held)}; shots with Unarmed: "
+          f"{sum(p.get('shots_unarmed', 0) for p in latest.values())}; shots with no ammo left (fire nothing): "
+          f"{sum(p.get('shots_dry', 0) for p in players)}; care station refill updates: "
+          f"{sum(p.get('refills', 0) for p in players)} ({len(stations)} stations)", flush=True)
 
 
 if __name__ == '__main__':

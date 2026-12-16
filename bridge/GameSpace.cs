@@ -10,8 +10,10 @@ namespace BotAgent.Bridge;
 public readonly record struct AnimState(string Name, ushort Node, int LengthMs = 0);
 
 /// <summary>A networked animation layer: tracker id, its weight set (body-part mask), and what it plays standing still,
-/// moving and (optional) reloading, played once.</summary>
-public readonly record struct AnimLayer(byte Tracker, uint WeightSet, AnimState Still, AnimState Moving, AnimState? Reload = null, AnimState? Air = null, AnimState? AirUp = null);
+/// moving and (optional) reloading, played once; in the air; and crouched, still and moving (game.json "crouch",
+/// "crouch_moving"; a crouched layer with no crouch_moving plays its crouch animation moving too).</summary>
+public readonly record struct AnimLayer(byte Tracker, uint WeightSet, AnimState Still, AnimState Moving, AnimState? Reload = null, AnimState? Air = null, AnimState? AirUp = null,
+    AnimState? Crouch = null, AnimState? CrouchMoving = null);
 
 /// <summary>How a launch pad kind flies a body (game.json bridge "launch" kinds): metres and seconds.</summary>
 public sealed record LaunchKind(string Name, float SpeedUp, float Gravity, float KeepAcross, float AirAccel, float AirMax);
@@ -31,7 +33,8 @@ public sealed record LaunchPad(string Name, Vector2 Centre, float Floor, Vector2
 /// <param name="WeaponCached">A weapon record whose arsenal slot is <paramref name="WeaponSlot"/> (world fields "weapon_cached", "weapon_slot", optional).</param>
 /// <param name="Ammo">Optional current ammo count (world field "ammo", 0 when absent).</param>
 /// <param name="Firing">Optional firing flag byte (world field "firing", 0 when absent).</param>
-public readonly record struct PlayerRecord(uint Id, byte State, byte Team, Vector3 Pos, Quaternion Rot, float Hp, float HpMax, uint Client, uint Net, uint Weapon = 0, uint WeaponCached = 0, uint WeaponSlot = 0, uint Ammo = 0, byte Firing = 0)
+/// <param name="Crouched">Optional crouched flag byte (world field "crouched", 0 when absent).</param>
+public readonly record struct PlayerRecord(uint Id, byte State, byte Team, Vector3 Pos, Quaternion Rot, float Hp, float HpMax, uint Client, uint Net, uint Weapon = 0, uint WeaponCached = 0, uint WeaponSlot = 0, uint Ammo = 0, byte Firing = 0, byte Crouched = 0)
 {
     /// <summary>A bot seat: a client with no network connection (game.json world field "net").</summary>
     public bool IsSeat => Net == 0 && Client != 0;
@@ -201,7 +204,9 @@ public sealed class GameSpace
                     State(l.GetProperty("still")), State(l.GetProperty("moving")),
                     l.TryGetProperty("reload", out JsonElement rl) ? State(rl) : null,
                     l.TryGetProperty("air", out JsonElement air) ? State(air) : null,
-                    l.TryGetProperty("air_up", out JsonElement up) ? State(up) : null));
+                    l.TryGetProperty("air_up", out JsonElement up) ? State(up) : null,
+                    l.TryGetProperty("crouch", out JsonElement cr) ? State(cr) : null,
+                    l.TryGetProperty("crouch_moving", out JsonElement cm) ? State(cm) : null));
             }
         AnimLayers = layers;
         ReloadMs = layers.Select(l => l.Reload?.LengthMs ?? 0).DefaultIfEmpty(0).Max();
@@ -250,7 +255,7 @@ public sealed class GameSpace
         new Vector3(F(r, "pos"), F(r, "pos", 1), F(r, "pos", 2)),
         new Quaternion(F(r, "rot"), F(r, "rot", 1), F(r, "rot", 2), F(r, "rot", 3)),
         F(r, "hp"), F(r, "hp_max"), U(r, "client"), U(r, "net"), Opt(r, "weapon"), Opt(r, "weapon_cached"), Opt(r, "weapon_slot"),
-        Opt(r, "ammo"), (byte)Opt(r, "firing"));
+        Opt(r, "ammo"), (byte)Opt(r, "firing"), (byte)Opt(r, "crouched"));
 
     private uint Opt(ReadOnlySpan<byte> r, string name) => _fields.ContainsKey(name) ? U(r, name) : 0;
 

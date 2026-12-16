@@ -146,11 +146,18 @@ last 64) only once. The bridge sends seat messages in batches (type 11); the sam
 | 6 struct | `u8 6, u8 serializer, u16 source` | the game's own serializer (game.json `messages.serializers[serializer]`: a game function called (data, writer), or a writer method called (writer, data)) on game data at `source` |
 | 7 field | `u8 7, u8 n (1-32), u16 source` | WriteBits(the field at `source`: u8 if n <= 8, u16 if <= 16, else u32, n) |
 | 8 text | `u8 8, u8 method, u16 bytes (1-256), the text (padded to 4)` | a writer string method (`writer_methods[method]`, e.g. 8- or 16-bit text) on the text; the agent ends it with zeros |
+| 9 set | `u8 9, u8 0, u16 source, u16 bytes (1-64), u16 0, the bytes (padded to 4)` | copies the bytes into the seat's own client data at `source` (bit 15 must be set: the agent never writes the host player's data; `seat_source` checks it fits); writes nothing to the message |
 
 Ops 6-8 added 2026-12-08 (approved with "build it": bots' loadouts). A `source` is game data already in the host:
 bit 15 clear = the host player's client data, set = the seat's own; the low 15 bits are the offset (games/<game>:
 `seat_source` checks it fits; GCI: GameClientData, up to `MSG_GCD_SIZE`). They let the bridge send a message whose
 parts it does not know the format of, e.g. a copy of the host's loadout.
+
+Op 9 added 2026-12-15 (owner-approved wire change, WO-2026-12-14 GCI part C: bots' own loadouts). It lets a later
+struct op serialize the seat's own data after the bridge changed a few bytes of it: GCI's "player_info_own" sets the
+bot's 15-byte loadout grid at GameClientData +0x368, then serializes the seat's loadout (+0xa8) with the game's writer,
+so the parts the bridge does not know (the costume) go out as the game names them. An older agent answers op 9 with
+status 3 (bad operation) and the message is not delivered.
 
 No answer on success. On failure: a seat reply (type 7) with op 9, `status` (1 not a seat, 2 no message, 3 bad
 operation, 4 no such animation, 5 no such value, 6 no such source) and `detail` = index of the failing operation. The whole packet must

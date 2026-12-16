@@ -256,6 +256,15 @@ static u32 run_ops(u32 seat, u32 writer, const u8 *p, const u8 *end, u32 ops, u3
             memcpy(text, p + 4, arg);
             bb_call_opd(*(volatile u32 *)(wvt + method), writer, (u32)text, 0, 0, 0, 0);
             p += 4 + padded;
+        } else if (op == MSG_OP_SET) {
+            u32 bytes = p + 8 <= end ? (u32)(p[4] << 8 | p[5]) : 0, padded = (bytes + 3) & ~3u;
+            if (bytes < 1 || bytes > MSG_SET_MAX || p + 8 + padded > end)
+                return MSG_BAD_OP;
+            u32 a = (arg & MSG_SOURCE_SEAT) ? seat_source(seat, arg, bytes) : 0;
+            if (!a)
+                return MSG_NO_SOURCE;
+            memcpy((void *)a, p + 8, bytes);
+            p += 8 + padded;
         } else {
             return MSG_BAD_OP;
         }

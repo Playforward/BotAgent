@@ -28,6 +28,11 @@ public interface IBridgeHost
     void Send(BridgeBot bot, SeatMessage message, bool reliable = false);
     /// <summary>Offers the brain a choice for a bot (a loadout, a spawn); its answer reaches <see cref="IGameAdapter.OnChoiceReply"/>.</summary>
     void SendChoice(ChoiceMessage choice);
+    /// <summary>
+    /// Tells the brain one seat's soldier as the game keeps it (custom loadouts, spec 5.4; only for a game whose
+    /// manifest has loadout rules); its answer reaches <see cref="IGameAdapter.OnLoadoutUpdate"/>.
+    /// </summary>
+    void SendLoadoutState(LoadoutStateMessage state);
     /// <summary>A bot fired: the brain hears the shot and a hit is put down to it (brain space; aim a unit vector).</summary>
     void Shot(BridgeBot bot, PlayerRecord player, Vector3 eye, Vector3 aim);
     void Log(string text);
@@ -70,6 +75,19 @@ public interface IGameAdapter
 
     /// <summary>The brain answered a CHOICE the adapter offered.</summary>
     void OnChoiceReply(BridgeBot bot, ChoiceReply reply);
+
+    /// <summary>The brain's loadouts for a bot (what it buys, wears and builds), answering <see cref="IBridgeHost.SendLoadoutState"/>.</summary>
+    void OnLoadoutUpdate(BridgeBot bot, LoadoutUpdateMessage update)
+    {
+    }
+
+    /// <summary>
+    /// Each observation, after the players: the game's other entities the brain should see (e.g. resupply points as
+    /// <see cref="EntityKind.Pickup"/>s). Append to <c>frame.Entities</c> at <c>frame.EntityCount</c>, growing it if full.
+    /// </summary>
+    void FillEntities(ObserveFrame frame)
+    {
+    }
 
     /// <summary>Each tick the bot's seat has a record in the world, alive or not (loadout, weapon, identity packets).</summary>
     void OnRecord(BridgeBot bot, PlayerRecord player);

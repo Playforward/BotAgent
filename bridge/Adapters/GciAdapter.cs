@@ -14,29 +14,36 @@ namespace BotAgent.Bridge.Adapters;
 /// held gun's rate from the profile, and "reload", with the magazine counted here. Movement is GCI's player update
 /// (client message 100, <see cref="GciPlayerUpdate"/>) when game.json bridge "moves" is "messages". Jumps along the
 /// map's jump links and the level's launch pads (game.json bridge "launch", games/gci/pads) are flown here.</para>
-/// <para>Researched 2026-12-10 (RE-Work/gci/MESSAGES.md "Weapons a seat can use" and 133; NOTES.md "Client
-/// messages"), not built yet:
+/// <para>Since 2026-12-15 (WO-2026-12-14 GCI, owner-approved parts; RE-Work/gci/MESSAGES.md "Weapons a seat can
+/// use" and 133; NOTES.md "Client messages"):
 /// <list type="bullet">
-/// <item>the host equips and fires only weapons a seat owns, and a seat owns what its loadout grid (in its player
-/// info, 103) gives at spawn, so other guns need a bot's own grid, not just an equip;</item>
-/// <item>the host spreads every shot itself by the weapon's own cone from the shot's seed and perturb byte, so the
-/// bridge adds no spread (it sends perturb 0, the steadiest);</item>
-/// <item>in the player update, bit 1 after the velocity is "on ground", and bit 2 is crouched [static guess, to
-/// confirm live]; the bridge sends 0 for both.</item>
-/// </list>
-/// So GCI declares only fire, sprint and reload.</para>
+/// <item>each bot carries its own primary: the brain builds its loadouts from the catalog this adapter declares
+/// (Manifest.LoadoutRules: the primaries of games/gci/weapons.json that the profile has a gun for), and the bot sends
+/// a second player info ("player_info_own") whose grid is its own, written into its seat by relay op 9 "set" (the
+/// host equips and fires only weapons a seat owns, and a seat owns what its grid gives at spawn); at each death the
+/// brain may pick another of its loadouts (CHOICE "loadout"), applied at the next spawn;</item>
+/// <item>shots are paced by the profile gun of the weapon the bot holds, and carry a perturb byte from the bot's
+/// state (game.json bridge "bloom"): the host spreads each shot itself by the weapon's own cone, so the bridge adds
+/// no spread of its own;</item>
+/// <item>the player update's bit A (on ground) is set while the bot is not in a flight; bit B (crouched) and the
+/// "crouch" verb only with game.json bridge "crouch" "enabled", once movebits.py has confirmed bit B live.</item>
+/// </list></para>
 /// </summary>
 public sealed class GciAdapter : IGameAdapter
 {
     private const uint BitFire = 1u << 0, BitReload = 1u << 2;
+    /// <summary>The catalog category of a bot's primary (Manifest.LoadoutRules).</summary>
+    public const string PrimaryCategory = "primary";
     /// <summary>The item the brain is told each player holds (the profile's gun with this id paces shots).</summary>
     private const ushort HeldItemId = 1;
     private const int InfoTries = 3, InfoRetryMs = 5000, EquipAfterMs = 500, EquipEveryMs = 2000;
     /// <summary>[guess] The body's radius when it steps on a pad (the map tool's navigation body is 0.25 m).</summary>
     private const float PadRadius = 0.25f;
-    /// <summary>[guess] How long a bot may stand in a pad's volume before it launches with no link to fly to (the
-    /// game launches at once; the body waits a moment for the brain's heading across the pad to name the link).</summary>
+    /// <summary>[guess] How long a bot stands in a pad's volume with no link its way before that is logged (the brain's
+    /// heading across the pad may name a link a moment later; a bot never launches without one since 2026-12-15).</summary>
     private const int PadWaitMs = 300;
+    /// <summary>[guess] A fall this far below the take-off with no floor met is lost (GCI's drops are a few floors).</summary>
+    private const float LostFallM = 15f;
 
     /// <summary>GCI's per-bot state.</summary>
     private sealed class State
@@ -63,7 +70,61 @@ public sealed class GciAdapter : IGameAdapter
         public LaunchKind? Flight;
         public long OnPadSince;
         public int Launches, Jumps;
+        /// <summary>Crouched in the animation last sent.</summary>
+        public bool AnimCrouched;
+        /// <summary>Own loadout: the brain's loadouts arrived; which one the bot means to spawn with; the grid last sent (player_info_own).</summary>
+        public bool StateSent, Planned;
+        public int LoadoutIndex = -1;
+        public byte[]? GridSent;
+        public int OwnSent;
+        /// <summary>Alive on the last record (a death offers the brain its loadouts again).</summary>
+        public bool WasAlive;
+        /// <summary>Equips of the host's primary that did not take, after the bot's own primary did not either.</summary>
+        public int HostPrimaryMisses;
+        /// <summary>Equips of the secondary (primary dry) that did not take.</summary>
+        public int SecondaryMisses;
+        /// <summary>The profile gun the magazine was counted for (a weapon change refills it).</summary>
+        public int MagGun;
+        /// <summary>Bloom: the firing streak (0..shots_max) and when it was last brought up to date.</summary>
+        public float Streak;
+        public long StreakAt;
+        /// <summary>Ammo this life (the player record it was counted for), rounds left by weapon arsenal index; out of ammo logged.</summary>
+        public uint AmmoLife;
+        public readonly Dictionary<uint, int> AmmoLeft = [];
+        public bool DryLogged;
+        /// <summary>Care stations: when the next refill update is due, the station it stands at (-1 none: logged once a visit).</summary>
+        public long NextRefillAt;
+        public int AtStation = -1;
+        public bool RefillLogged;
     }
+
+    /// <summary>One primary of the catalog: its grid bytes (entry and configuration in the PrimaryEquipment list),
+    /// the weapon's arsenal index, and the profile gun that paces it.</summary>
+    public sealed record CatalogPrimary(string Id, int Entry, int Config, uint Weapon, Profile.GunSpec Gun, CatalogItemSpec Item);
+
+    /// <summary>The shot's perturb from a bot's state (game.json bridge "bloom"; all numbers [guess] until measured).</summary>
+    public sealed record BloomSpec(float Still = 0f, float Moving = 0.1f, float Sprinting = 0.2f, float Airborne = 0.35f, float Crouched = -0.05f,
+        float PerShot = 0.04f, float ShotsMax = 0.2f, float RecoverPerS = 0.2f)
+    {
+        /// <summary>Perturb 0..1: the stance's term plus the firing streak.</summary>
+        public float Perturb(bool moving, bool sprinting, bool airborne, bool crouched, float streak)
+        {
+            float stance = airborne ? Airborne : sprinting ? Sprinting : moving ? Moving : Still;
+            if (crouched && !airborne)
+                stance += Crouched;
+            return Math.Clamp(stance + streak, 0f, 1f);
+        }
+
+        /// <summary>The perturb byte the shot carries (byte / 255 in the host).</summary>
+        public static uint Byte(float perturb) => (uint)MathF.Round(Math.Clamp(perturb, 0f, 1f) * 255f);
+    }
+
+    /// <summary>
+    /// What the game keeps of each bot's soldier between matches (Rule 10: the body owns it): its saved loadouts, by
+    /// bot name, for as long as this bridge runs [not written to disk yet]. Each LOADOUT_STATE tells the brain these,
+    /// so a bot keeps a build that works.
+    /// </summary>
+    private static readonly Dictionary<string, List<CustomLoadoutSpec>> Saved = [];
 
     private IBridgeHost _host = null!;
     private GameSpace _space = null!;
@@ -71,6 +132,8 @@ public sealed class GciAdapter : IGameAdapter
     private List<LaunchPad> _pads = [];
     /// <summary>Jump links' ends a bot came down far from this match (bots don't jump them again).</summary>
     private readonly HashSet<Vector3> _badJumps = [];
+    /// <summary>Pads a bot stepped on with no landing on the mesh its way (logged once a pad).</summary>
+    private readonly HashSet<string> _padsWithoutLanding = [];
     private readonly Dictionary<int, SeatMessage> _updateOf = [];
 
     /// <summary>
@@ -79,6 +142,26 @@ public sealed class GciAdapter : IGameAdapter
     /// </summary>
     private sealed record WeaponTable(string[] Weapons, int?[][][][] Slots);
     private WeaponTable? _table;
+    /// <summary>Per weapon arsenal index: [rounds a player spawns with, most it carries] (weapons.json "ammo"; null: not counted).</summary>
+    private int[]?[] _ammo = [];
+    /// <summary>Per weapon arsenal index: rounds a care station gives it each update (weapons.json "refill"; null: none).</summary>
+    private int?[] _refill = [];
+    /// <summary>A care station's reach (game units) and update period (weapons.json "care_station").</summary>
+    private float _careRadius = 300f;
+    private long _careUpdateMs = 400;
+    /// <summary>This map's care stations (games/gci/supply.json, RE-Work/gci/tools/supplypoints.py): name, game position.</summary>
+    private List<(string Name, Vector3 At)> _supply = [];
+    /// <summary>The manifest item of a care station (effect "resupply"), and the entity ids its points get.</summary>
+    public const ushort SupplyItem = 60;
+    public const uint SupplyEntityBase = 0x61000000;
+    /// <summary>
+    /// [guess] How far from a station's middle the brain is told its refill reaches, metres: under the station's
+    /// radius (3 m) so a bot that stops at the edge is still inside, measured from the bot's object (about 0.7 m
+    /// above its feet).
+    /// </summary>
+    private const float SupplyAreaM = 2.2f;
+    /// <summary>The PrimaryEquipment entries' pack names (weapons.json), by grid byte.</summary>
+    private string[]? _entryNames;
     /// <summary>Where the host's loadout grid is (game.json bridge "loadout"); null: bots copy a person's weapon.</summary>
     private (uint Manager, uint Slots, uint Client, uint Grid)? _gridAt;
     /// <summary>The host's requested loadout grid (the bots send a copy of that loadout): 5 slots x 3 bytes.</summary>
@@ -91,16 +174,50 @@ public sealed class GciAdapter : IGameAdapter
     private readonly Dictionary<uint, uint> _slotOf = [];
     private const int GridPeekMs = 3000, PrimaryTries = 5;
 
+    /// <summary>The catalog of primaries by item id (empty without a weapon table or matching profile guns).</summary>
+    private readonly Dictionary<string, CatalogPrimary> _catalog = new(StringComparer.Ordinal);
+    /// <summary>Weapon arsenal index -> the profile gun that paces it (by its PrimaryEquipment pack's name).</summary>
+    private readonly Dictionary<uint, Profile.GunSpec> _gunOfWeapon = [];
+    private int _customSlots = 3;
+    private BloomSpec _bloom = new();
+    /// <summary>Crouching (game.json bridge "crouch" "enabled"): off until bit B is confirmed live.</summary>
+    private bool _crouchOn;
+    private static readonly string[] BaseActions = ["fire", "sprint", "reload"], CrouchActions = ["fire", "sprint", "reload", "crouch"];
+
+    /// <summary>The catalog of primaries the manifest declares (for tests and logs).</summary>
+    public IReadOnlyDictionary<string, CatalogPrimary> Catalog => _catalog;
+
     public string Name => "gci";
 
-    public IReadOnlyList<string> Actions { get; } = ["fire", "sprint", "reload"];
+    public IReadOnlyList<string> Actions => _crouchOn ? CrouchActions : BaseActions;
 
     public TeamsSpec Teams(IReadOnlyList<PlayerRecord> world) => new() { Ids = [0, 1], Hostile = [[0, 1]] };
 
-    public ushort HeldItem(PlayerRecord player) => HeldItemId;
+    /// <summary>The profile gun of the weapon the player holds (by its pack), else the default one.</summary>
+    public ushort HeldItem(PlayerRecord player) => SlotOf(player) is { } w && _gunOfWeapon.TryGetValue(w, out Profile.GunSpec? g) ? (ushort)g.Item.Id : HeldItemId;
 
+    /// <summary>
+    /// GCI's custom loadouts for the brain (spec 5.4): one category, the primary, and every primary configuration the
+    /// profile has a gun for, tagged by its gun's class and its modification. No budget, levels or prices: GCI's own
+    /// unlocks are not read [guess: every bot owns everything].
+    /// </summary>
     public void BuildManifest(Manifest manifest)
     {
+        if (_supply.Count > 0)
+        {
+            manifest.Items.Add(new ItemSpec { Id = SupplyItem, Class = "", Effects = ["resupply"], AreaM = SupplyAreaM });
+            _host.Log($"care stations: {_supply.Count} on this map ({string.Join(", ", _supply.Select(p => p.Name))}), told to the brain as resupply points");
+        }
+        if (_catalog.Count == 0)
+            return;
+        manifest.LoadoutRules = new LoadoutRulesSpec
+        {
+            SlotCount = _customSlots,
+            AllowMidMatchEdit = false,
+            Categories = [new LoadoutCategorySpec { Id = PrimaryCategory, Role = LoadoutRoles.Primary, Min = 1, Max = 1 }],
+            Catalog = [.. _catalog.Values.Select(c => c.Item)],
+        };
+        _host.Log($"loadout catalog: {_catalog.Count} primaries in {_catalog.Values.Select(c => c.Entry).Distinct().Count()} packs, {_customSlots} custom loadouts a bot");
     }
 
     public void Attach(IBridgeHost host)
@@ -109,14 +226,61 @@ public sealed class GciAdapter : IGameAdapter
         _space = host.Space;
         _pads = _space.Pads(host.Map.Id);
         LoadWeapons();
+        BuildCatalog();
+        LoadSupply(host.Map.Id);
+    }
+
+    /// <summary>This map's care stations (games/gci/supply.json); none when the file or the map is missing.</summary>
+    private void LoadSupply(string mapId)
+    {
+        _supply = [];
+        string path = Path.Combine(_space.GameDir, "supply.json");
+        if (!File.Exists(path))
+            return;
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path));
+        if (!doc.RootElement.GetProperty("maps").TryGetProperty(mapId, out JsonElement points))
+            return;
+        foreach (JsonElement p in points.EnumerateArray())
+        {
+            JsonElement at = p.GetProperty("pos");
+            _supply.Add((p.GetProperty("name").GetString()!.Replace(".Refill", ""), new Vector3(at[0].GetSingle(), at[1].GetSingle(), at[2].GetSingle())));
+        }
+    }
+
+    /// <summary>The map's care stations, as pickups anyone may use, of the resupply item.</summary>
+    public void FillEntities(ObserveFrame frame)
+    {
+        for (int i = 0; i < _supply.Count; i++)
+        {
+            if (frame.EntityCount == frame.Entities.Length)
+                Array.Resize(ref frame.Entities, Math.Max(16, frame.EntityCount * 2));
+            Vector3 at = _space.ToBrain(_supply[i].At);
+            frame.Entities[frame.EntityCount++] = new EntityRecord
+            {
+                Id = SupplyEntityBase + (uint)i, Kind = EntityKind.Pickup, Team = 255, Flags = EntityFlags.Alive,
+                X = at.X, Y = at.Y, Z = at.Z, HeldItem = SupplyItem, Health = 255, Seat = 255,
+            };
+        }
     }
 
     private void LoadWeapons()
     {
         string config = Path.Combine(_space.GameDir, "game.json");
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(config));
-        if (!doc.RootElement.GetProperty("bridge").TryGetProperty("loadout", out JsonElement lo))
+        JsonElement bridge = doc.RootElement.GetProperty("bridge");
+        if (bridge.TryGetProperty("crouch", out JsonElement cr) && cr.TryGetProperty("enabled", out JsonElement on))
+            _crouchOn = on.GetBoolean();
+        if (bridge.TryGetProperty("bloom", out JsonElement bl))
+        {
+            float F(string name, float d) => bl.TryGetProperty(name, out JsonElement v) ? v.GetSingle() : d;
+            BloomSpec d = new();
+            _bloom = new BloomSpec(F("still", d.Still), F("moving", d.Moving), F("sprinting", d.Sprinting), F("airborne", d.Airborne),
+                F("crouched", d.Crouched), F("per_shot", d.PerShot), F("shots_max", d.ShotsMax), F("recover_per_s", d.RecoverPerS));
+        }
+        if (!bridge.TryGetProperty("loadout", out JsonElement lo))
             return;
+        if (lo.TryGetProperty("custom_slots", out JsonElement cs))
+            _customSlots = Math.Max(1, cs.GetInt32());
         static uint Hex(JsonElement e) => e.ValueKind == JsonValueKind.Number ? e.GetUInt32() : Convert.ToUInt32(e.GetString()!, 16);
         string tablePath = Path.Combine(_space.GameDir, lo.GetProperty("table").GetString()!);
         if (!File.Exists(tablePath))
@@ -131,9 +295,80 @@ public sealed class GciAdapter : IGameAdapter
                 e.GetProperty("configs").EnumerateArray().Select(c =>
                     c.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number ? (int?)x.GetInt32() : null).ToArray()).ToArray()).ToArray())];
         _table = new WeaponTable(weapons, slots);
+        if (t.RootElement.TryGetProperty("ammo", out JsonElement am))
+            _ammo = [.. am.EnumerateArray().Select(a => a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Select(x => x.GetInt32()).ToArray() : null)];
+        if (t.RootElement.TryGetProperty("refill", out JsonElement rf))
+            _refill = [.. rf.EnumerateArray().Select(a => a.ValueKind == JsonValueKind.Number ? (int?)a.GetInt32() : null)];
+        if (t.RootElement.TryGetProperty("care_station", out JsonElement care))
+        {
+            _careRadius = care.GetProperty("radius_cm").GetSingle();
+            _careUpdateMs = Math.Max(100, care.GetProperty("update_ms").GetInt64());
+        }
+        _entryNames = [.. t.RootElement.GetProperty("slots")[0].GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("name").GetString()!)];
         _defaultWeapon = lo.TryGetProperty("default_weapon", out JsonElement dw) ? Array.IndexOf(weapons, dw.GetString()) : -1;
         JsonElement cd = lo.GetProperty("client_data");
         _gridAt = (Hex(cd.GetProperty("pointer")), Hex(cd.GetProperty("slots")), Hex(cd.GetProperty("host_client")), Hex(lo.GetProperty("grid")));
+    }
+
+    /// <summary>Tags of a primary for the brain: its gun's class, and what its configuration adds (by the weapon's
+    /// name after the pack's: Silencer, Reflex, Scope, Extended, Stabilizer).</summary>
+    private static List<string> TagsOf(Profile.GunSpec gun, string pack, string weapon)
+    {
+        List<string> tags = [];
+        string? cls = gun.Item.Class switch
+        {
+            "rifle" => "assault", "smg" => "smg", "shotgun" => "shotgun", "sniper" => "sniper", "lmg" => "lmg", "pistol" => "sidearm",
+            _ => null,
+        };
+        if (cls is not null)
+            tags.Add(cls);
+        string mod = weapon.StartsWith(pack, StringComparison.Ordinal) ? weapon[pack.Length..] : "";
+        string? modTag = mod switch
+        {
+            "Silencer" => "suppressor", "Reflex" => "optic_short", "Scope" => "optic_long", "Extended" => "ext_mag", "Stabilizer" => "perk_stability",
+            _ => null,
+        };
+        if (modTag is not null)
+            tags.Add(modTag);
+        if (mod.Length == 0)
+            tags.Add("default_starter");
+        return tags;
+    }
+
+    /// <summary>
+    /// The catalog: each configuration of each PrimaryEquipment pack (weapons.json) whose pack the profile has a gun
+    /// for (by the gun's label). Item id "primary:entry:configuration", the grid bytes it stands for.
+    /// </summary>
+    private void BuildCatalog()
+    {
+        _catalog.Clear();
+        _gunOfWeapon.Clear();
+        if (_table is not { } t || t.Slots.Length == 0 || _entryNames is not { } names)
+            return;
+        for (int e = 0; e < t.Slots[0].Length && e < names.Length; e++)
+        {
+            Profile.GunSpec? gun = _host.Profile.Guns.Find(g => g.Label == names[e]);
+            if (gun is null)
+                continue;
+            for (int c = 0; c < t.Slots[0][e].Length; c++)
+            {
+                if (t.Slots[0][e][c] is not [{ } joker, ..] || joker < 0 || joker >= t.Weapons.Length)
+                    continue;
+                string weapon = t.Weapons[joker];
+                _gunOfWeapon[(uint)joker] = gun;
+                string id = $"{PrimaryCategory}:{e}:{c}";
+                bool modded = weapon != names[e];
+                _catalog[id] = new CatalogPrimary(id, e, c, (uint)joker, gun, new CatalogItemSpec
+                {
+                    Id = id,
+                    Categories = [PrimaryCategory],
+                    ManifestItemId = gun.Item.Id,
+                    PowerTier = modded ? 0.25f : 0f,
+                    Tags = TagsOf(gun, names[e], weapon),
+                    Label = weapon,
+                });
+            }
+        }
     }
 
     private string WeaponName(uint slot) => _table is { } t && slot < t.Weapons.Length ? t.Weapons[slot] : $"#{slot}";
@@ -179,9 +414,12 @@ public sealed class GciAdapter : IGameAdapter
     /// The weapon the loadout's primary slot gives (grid byte 0 of slot 0 picks the entry, byte 1 its configuration;
     /// the Joker side's weapon, else the Batman side's [GCI's table names Joker weapons only]).
     /// </summary>
-    private uint? Primary()
+    private uint? Primary() => PrimaryOf(_grid);
+
+    /// <summary>The primary weapon a grid gives (see <see cref="Primary"/>).</summary>
+    private uint? PrimaryOf(byte[]? grid)
     {
-        if (_grid is not { } g || _table is not { } t || t.Slots.Length == 0)
+        if (grid is not { } g || _table is not { } t || t.Slots.Length == 0)
             return null;
         int[] pick = [g[0], g[5]];
         if (pick[0] >= t.Slots[0].Length || pick[1] >= t.Slots[0][pick[0]].Length)
@@ -189,6 +427,21 @@ public sealed class GciAdapter : IGameAdapter
         int?[] sides = t.Slots[0][pick[0]][pick[1]];
         return (uint?)(sides[0] ?? sides.ElementAtOrDefault(1));
     }
+
+    /// <summary>The secondary weapon a grid gives (slot 1: entry byte 1, configuration byte 6; the Joker side).</summary>
+    private uint? SecondaryOf(byte[]? grid)
+    {
+        if (grid is not { } g || _table is not { } t || t.Slots.Length < 2)
+            return null;
+        if (g[1] >= t.Slots[1].Length || g[6] >= t.Slots[1][g[1]].Length)
+            return null;
+        int?[] sides = t.Slots[1][g[1]][g[6]];
+        return (uint?)(sides[0] ?? sides.ElementAtOrDefault(1));
+    }
+
+    /// <summary>Rounds this life left for a weapon as counted (null: not fired yet this life, or not counted).</summary>
+    private static int? CountedLeft(State s, PlayerRecord p, uint weapon) =>
+        s.AmmoLife == p.Id && s.AmmoLeft.TryGetValue(weapon, out int left) ? left : null;
 
     /// <summary>Learns weapon records by arsenal index from every player whose cached weapon is its current one.</summary>
     private void Learn()
@@ -205,10 +458,141 @@ public sealed class GciAdapter : IGameAdapter
     private uint? SlotOf(PlayerRecord p) => p.Weapon == 0 ? null
         : p.Weapon == p.WeaponCached ? p.WeaponSlot : _slotOf.TryGetValue(p.Weapon, out uint s) ? s : null;
 
-    public void OnSeatTaken(BridgeBot bot, SeatTake take) => bot.GameState = new State();
+    /// <summary>A bot sits down: it tells the brain the soldier the game keeps (its saved loadouts; it owns the whole
+    /// catalog), and the brain answers with the loadouts it builds (<see cref="OnLoadoutUpdate"/>).</summary>
+    public void OnSeatTaken(BridgeBot bot, SeatTake take)
+    {
+        State s = new();
+        bot.GameState = s;
+        if (_catalog.Count == 0)
+            return;
+        List<CustomLoadoutSpec> saved;
+        lock (Saved)
+            saved = Saved.TryGetValue(bot.Name, out List<CustomLoadoutSpec>? l) ? l : [];
+        _host.SendLoadoutState(new LoadoutStateMessage
+        {
+            Slot = bot.Slot,
+            Level = 1,
+            OwnedIds = [.. _catalog.Keys],
+            CurrentLoadouts = saved,
+        });
+        s.StateSent = true;
+    }
+
+    /// <summary>
+    /// The brain's loadouts for a bot: each kept if its primary is in the catalog (the body judges what is legal, and
+    /// skips the rest), saved for the bot, and the preferred one is what the bot spawns with (sent as its own player
+    /// info once its first one has gone, <see cref="Loadout"/>).
+    /// </summary>
+    public void OnLoadoutUpdate(BridgeBot bot, LoadoutUpdateMessage update)
+    {
+        State s = Of(bot);
+        List<CustomLoadoutSpec> kept = [.. update.Loadouts.Where(l => PrimaryItem(l) is not null).OrderBy(l => l.Index)];
+        if (kept.Count == 0)
+        {
+            _host.Log($"{bot.Name}: the brain's loadouts name no primary of the catalog; it keeps the host's");
+            return;
+        }
+        lock (Saved)
+            Saved[bot.Name] = kept;
+        s.Planned = true;
+        int preferred = kept.FindIndex(l => l.Index == update.PreferredSlot);
+        s.LoadoutIndex = preferred >= 0 ? preferred : 0;
+        _host.Log($"{bot.Name}: loadouts " + string.Join(", ", kept.Select((l, i) => (i == s.LoadoutIndex ? "*" : "") + PrimaryItem(l)!.Item.Label)));
+    }
+
+    /// <summary>A loadout's primary, if the catalog has it.</summary>
+    private CatalogPrimary? PrimaryItem(CustomLoadoutSpec loadout) =>
+        loadout.Slots.TryGetValue(PrimaryCategory, out List<string>? ids) && ids.Count > 0 && _catalog.TryGetValue(ids[0], out CatalogPrimary? c) ? c : null;
+
+    /// <summary>The bot's own grid: the host's (the costume halves and the rest are what the seat already holds) with
+    /// the chosen primary (entry, configuration, skin 0 [guess: the default skin]); a secondary equal to it becomes
+    /// the host's primary instead, or (that too the same pack) the first other entry, configuration 0 [guess: whether
+    /// GCI refuses one pack in both slots is not read; the host's own grids so far never had it].</summary>
+    public static byte[] OwnGrid(byte[] host, int entry, int config, (int Entry, int Config)? secondary = null)
+    {
+        byte[] g = (byte[])host.Clone();
+        if (secondary is { } sec && sec.Entry != entry)
+            (g[1], g[6], g[11]) = ((byte)sec.Entry, (byte)sec.Config, 0);
+        else if (g[1] == entry)
+        {
+            if (host[0] != entry)
+                (g[1], g[6], g[11]) = (host[0], host[5], host[10]);
+            else
+                (g[1], g[6], g[11]) = ((byte)(entry == 0 ? 1 : 0), 0, 0);
+        }
+        g[0] = (byte)entry;
+        g[5] = (byte)config;
+        g[10] = 0;
+        return g;
+    }
+
+    /// <summary>The grid the bot should be holding now, or null (no plan, no host grid yet).</summary>
+    private byte[]? WantedGrid(BridgeBot bot)
+    {
+        State s = Of(bot);
+        if (!s.Planned || _grid is not { } host)
+            return null;
+        List<CustomLoadoutSpec>? saved;
+        lock (Saved)
+            saved = Saved.GetValueOrDefault(bot.Name);
+        if (saved is null || s.LoadoutIndex < 0 || s.LoadoutIndex >= saved.Count || PrimaryItem(saved[s.LoadoutIndex]) is not { } c)
+            return null;
+        return OwnGrid(host, c.Entry, c.Config, SecondaryPick(saved, s.LoadoutIndex, c.Entry));
+    }
+
+    /// <summary>
+    /// The gun a bot carries second, for when its primary runs dry (Equip): the primary of the first of its other
+    /// loadouts with another pack (what the brain planned it would also play), else the first catalog pack that is
+    /// not the primary's, its plain configuration. Only catalog packs, so the gun is one the profile paces.
+    /// [guess] The host gives a seat its grid's secondary the way it gives the primary (not read; checked by the
+    /// equip taking, see the "secondary" log lines).
+    /// </summary>
+    private (int Entry, int Config)? SecondaryPick(List<CustomLoadoutSpec> saved, int current, int primaryEntry)
+    {
+        for (int i = 0; i < saved.Count; i++)
+            if (i != current && PrimaryItem(saved[i]) is { } other && other.Entry != primaryEntry)
+                return (other.Entry, other.Config);
+        return _catalog.Values.Where(c => c.Entry != primaryEntry).OrderBy(c => c.Entry).ThenBy(c => c.Config)
+            .Select(c => ((int, int)?)(c.Entry, c.Config)).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// At a death, the brain may pick another of the bot's loadouts, as a person picks a class on the respawn screen
+    /// (CHOICE "loadout": each option the manifest gun its primary is). The pick goes out as the bot's player info and
+    /// is applied at its next spawn.
+    /// </summary>
+    private void OfferLoadouts(BridgeBot bot)
+    {
+        State s = Of(bot);
+        List<CustomLoadoutSpec>? saved;
+        lock (Saved)
+            saved = Saved.GetValueOrDefault(bot.Name);
+        if (!s.Planned || saved is not { Count: > 1 })
+            return;
+        _host.SendChoice(new ChoiceMessage
+        {
+            Slot = bot.Slot,
+            Kind = "loadout",
+            Current = s.LoadoutIndex,
+            Options = [.. saved.Select(l => PrimaryItem(l) is { } c
+                ? new ChoiceOption { Items = [c.Gun.Item.Id], Label = c.Item.Label }
+                : new ChoiceOption { Items = [HeldItemId] })],
+        });
+    }
 
     public void OnChoiceReply(BridgeBot bot, ChoiceReply reply)
     {
+        State s = Of(bot);
+        if (reply.Kind != "loadout" || reply.Option == s.LoadoutIndex || reply.Option < 0)
+            return;
+        int count;
+        lock (Saved)
+            count = Saved.GetValueOrDefault(bot.Name)?.Count ?? 0;
+        if (reply.Option >= count)
+            return;
+        s.LoadoutIndex = reply.Option;
+        _host.Log($"{bot.Name}: switches to loadout {reply.Option} at its next spawn");
     }
 
     public void OnSeatClosed(BridgeBot bot) => _updateOf.Remove(bot.Slot);
@@ -221,6 +605,11 @@ public sealed class GciAdapter : IGameAdapter
     {
         PollGrid();
         Learn();
+        State s = Of(bot);
+        bool alive = p.State == _space.AliveState;
+        if (s.WasAlive && !alive)
+            OfferLoadouts(bot);
+        s.WasAlive = alive;
         Loadout(bot, p);
         Equip(bot, p);
     }
@@ -233,6 +622,14 @@ public sealed class GciAdapter : IGameAdapter
         s.FlyTo = null;
         s.OnPadSince = 0;
         s.EquipSlot = null;
+        // A new life: the loadout sent before it is the one it spawned with, so its primary is tried again.
+        s.PrimaryMisses = 0;
+        s.HostPrimaryMisses = 0;
+        s.SecondaryMisses = 0;
+        // Spawned unarmed (the host's default weapon): nothing carried yet. Not "unknown" (Match sends 999): the brain
+        // takes the most it saw in a life as a full reserve, and a 999 made every bot short of ammo all life long.
+        if (_ammo.Length > 0)
+            bot.Reserve = 0;
     }
 
     public void OnCorrected(BridgeBot bot, bool onFloor)
@@ -266,13 +663,36 @@ public sealed class GciAdapter : IGameAdapter
         long now = _host.NowMs;
         bool unarmed = _space.ReportsWeapon && p.Weapon == 0 && p.State == _space.AliveState;
         if (s.InfoSent > 0 && !(unarmed && s.InfoSent < InfoTries && now - s.InfoAt > InfoRetryMs))
+        {
+            OwnLoadout(bot, s);
             return;
+        }
         SeatMessage m = new();
         info.Build(m, new Dictionary<string, object> { ["name"] = bot.Name });
         _host.Send(bot, m, reliable: true);
         s.InfoSent++;
         s.InfoAt = now;
+        s.GridSent = null; // the host's copy replaced the seat's grid: the bot's own goes again
         _host.Log($"{bot.Name}: player info (loadout) sent{(s.InfoSent > 1 ? $", try {s.InfoSent}: still no weapon" : "")}");
+    }
+
+    /// <summary>
+    /// The bot's own loadout (game.json bridge messages "player_info_own"): once its first player info has gone, and
+    /// whenever the grid it should hold (the brain's chosen loadout on the host's grid) differs from the one last sent.
+    /// Reliable, so it runs after the first one, in order.
+    /// </summary>
+    private void OwnLoadout(BridgeBot bot, State s)
+    {
+        if (!_space.Messages.TryGetValue("player_info_own", out MessageTemplate? own) || WantedGrid(bot) is not { } want
+            || (s.GridSent is { } sent && sent.AsSpan().SequenceEqual(want)))
+            return;
+        SeatMessage m = new();
+        own.Build(m, new Dictionary<string, object> { ["name"] = bot.Name, ["grid"] = want });
+        _host.Send(bot, m, reliable: true);
+        s.GridSent = want;
+        s.OwnSent++;
+        s.PrimaryMisses = 0;
+        _host.Log($"{bot.Name}: own loadout sent (grid {Convert.ToHexString(want)}: primary {(PrimaryOf(want) is { } w ? WeaponName(w) : "unknown")})");
     }
 
     /// <summary>
@@ -304,7 +724,26 @@ public sealed class GciAdapter : IGameAdapter
         uint? held = SlotOf(p);
         uint? target = null;
         string why = "";
-        if (Primary() is { } primary && s.PrimaryMisses < PrimaryTries)
+        // The bot's own primary (its own grid, else the host's it copied); then the host's primary (owned from the
+        // first player info if the own one was not applied yet); then a person's gun.
+        uint? own = PrimaryOf(s.GridSent) ?? Primary(), hostPrimary = Primary();
+        // Out of rounds for the primary (a console player's weapon switch when it clicks empty): the secondary, while
+        // it has rounds; both dry, it keeps what it holds. A care station's refill brings the primary back (below).
+        uint? second = s.GridSent is not null ? SecondaryOf(s.GridSent) : null;
+        if (own is { } dryPrimary && CountedLeft(s, p, dryPrimary) == 0)
+        {
+            if (second is not { } sec || sec == dryPrimary || CountedLeft(s, p, sec) == 0 || s.SecondaryMisses >= PrimaryTries)
+                return;
+            if (held == sec)
+            {
+                s.SecondaryMisses = 0;
+                return;
+            }
+            target = sec;
+            why = "its secondary: the primary is out of ammo";
+            s.SecondaryMisses++;
+        }
+        else if (own is { } primary && s.PrimaryMisses < PrimaryTries)
         {
             if (held == primary)
             {
@@ -312,8 +751,16 @@ public sealed class GciAdapter : IGameAdapter
                 return;
             }
             target = primary;
-            why = "the loadout's primary";
+            why = s.GridSent is not null ? "its own primary" : "the loadout's primary";
             s.PrimaryMisses++;
+        }
+        else if (hostPrimary is { } hp && hp != own && s.HostPrimaryMisses < PrimaryTries)
+        {
+            if (held == hp)
+                return;
+            target = hp;
+            why = "the host's primary (its own was not taken)";
+            s.HostPrimaryMisses++;
         }
         else
         {
@@ -345,11 +792,12 @@ public sealed class GciAdapter : IGameAdapter
             _updateOf[bot.Slot] = message = new SeatMessage();
         Vector3 velocity = _space.ToGame(bot.Velocity, bot.InAir ? bot.VZ : 0);
         bool moving = bot.Velocity.LengthSquared() > 0.09f, reloading = s.ReloadUntil != 0;
-        bool rising = bot.InAir && bot.VZ > 0;
+        bool rising = bot.InAir && bot.VZ > 0, crouched = _crouchOn && bot.Crouched;
         GciPlayerUpdate.Build(message, _space, game, velocity, q, moving, reloading, bot.InAir, rising,
             !s.AnimSent || s.AnimMoving != moving || s.AnimReloading != reloading || s.AnimAir != bot.InAir
-            || s.AnimRising != rising);
+            || s.AnimRising != rising || s.AnimCrouched != crouched, crouched);
         s.AnimRising = rising;
+        s.AnimCrouched = crouched;
         s.AnimSent = true;
         s.AnimMoving = moving;
         s.AnimReloading = reloading;
@@ -368,22 +816,48 @@ public sealed class GciAdapter : IGameAdapter
     /// </summary>
     public void EncodeActions(BridgeBot bot, PlayerRecord p, Vector3 game)
     {
-        if (!_space.Messages.TryGetValue("shot", out MessageTemplate? shot) || Held is not { } gun)
+        if (!_space.Messages.TryGetValue("shot", out MessageTemplate? shot) || GunOf(p) is not { } gun)
             return;
         State s = Of(bot);
         long now = _host.NowMs;
+        // Another gun in hand (its own primary after the host's, a fallback): its own magazine.
+        if (s.MagGun != gun.Item.Id)
+        {
+            s.MagGun = gun.Item.Id;
+            bot.InMag = gun.Item.Mag;
+            s.DryLogged = false; // its secondary (or the primary back): its own "out of ammo" line
+        }
         // Armed: holding a weapon, and not the default one a respawn gives (Unarmed: nothing to shoot or reload).
-        bool armed = !_space.ReportsWeapon || (s.Weapon != 0 && (_defaultWeapon < 0 || SlotOf(p) != (uint)_defaultWeapon));
+        uint? slot = SlotOf(p);
+        bool armed = !_space.ReportsWeapon || (s.Weapon != 0 && (_defaultWeapon < 0 || slot != (uint)_defaultWeapon));
+        // The rounds it carries, as the host counts them (the host fires nothing once they are spent: CWeapon::Fire
+        // 0x932a24 checks the arsenal's total, 0x937cec; a reload only refills the magazine from it). Null: not counted.
+        int? left = armed ? AmmoLeftOf(s, p, slot) : null;
+        if (left is { } before0 && slot is { } w0)
+            left = Refill(bot, s, w0, before0, game, now);
         if (bot.InMag < 0)
             bot.InMag = gun.Item.Mag;
+        if (left is { } carried && bot.InMag > carried)
+            bot.InMag = carried;
+        // Unknown (-1, sent as 999) only for a weapon held whose ammo is not counted; unarmed carries nothing.
+        bot.Reserve = left is { } r ? Math.Max(0, r - bot.InMag) : armed || _ammo.Length == 0 ? -1 : 0;
         if (s.ReloadUntil != 0)
         {
             if (now < s.ReloadUntil)
                 return;
-            bot.InMag = gun.Item.Mag;
+            bot.InMag = left is { } l ? Math.Min(gun.Item.Mag, l) : gun.Item.Mag;
+            bot.Reserve = left is { } r2 ? Math.Max(0, r2 - bot.InMag) : -1;
             s.ReloadUntil = 0;
         }
-        if (armed && (bot.InMag == 0 || ((bot.Held & BitReload) != 0 && bot.InMag < gun.Item.Mag)))
+        if (left == 0)
+        {
+            // Out of ammo: nothing to fire or reload until a respawn gives it more (the brain is told 0 and 0).
+            if (!s.DryLogged)
+                _host.Log($"{bot.Name}: out of ammo for {WeaponName(slot!.Value)} after {s.Shots} shots");
+            s.DryLogged = true;
+            return;
+        }
+        if (armed && (left is null || left > bot.InMag) && (bot.InMag == 0 || ((bot.Held & BitReload) != 0 && bot.InMag < gun.Item.Mag)))
         {
             Reload(bot, p, gun, now);
             return;
@@ -392,17 +866,124 @@ public sealed class GciAdapter : IGameAdapter
             return;
         s.NextShot = now + (long)(1000 / Math.Max(gun.Item.RoundsPerS, 0.5f));
         bot.InMag--;
+        if (left is { } before && slot is { } held)
+        {
+            s.AmmoLeft[held] = before - 1;
+            bot.Reserve = Math.Max(0, before - 1 - bot.InMag);
+        }
         float flat = MathF.Cos(bot.Pitch);
         Vector3 aimBrain = new(MathF.Cos(bot.Yaw) * flat, MathF.Sin(bot.Yaw) * flat, MathF.Sin(bot.Pitch));
         Vector3 aim = _space.DirectionToGame(aimBrain);
         Vector3 eye = game + new Vector3(0, _space.EyeHeight, 0);
         Vector3 eyeBrain = new(bot.Position, bot.Height + _space.EyeHeight / _space.UnitsPerMetre);
         _host.Shot(bot, p, eyeBrain, aimBrain);
+        float perturb = NextPerturb(bot, s, now);
         SeatMessage m = new();
-        shot.Build(m, new Dictionary<string, object> { ["seed"] = (uint)_host.Random.Next(256), ["eye"] = eye, ["aim"] = aim });
+        shot.Build(m, new Dictionary<string, object>
+        {
+            ["seed"] = (uint)_host.Random.Next(256), ["perturb"] = BloomSpec.Byte(perturb), ["eye"] = eye, ["aim"] = aim,
+        });
         _host.Send(bot, m);
         if (++s.Shots % 50 == 1)
-            _host.Log($"{bot.Name}: shot {s.Shots}");
+            _host.Log($"{bot.Name}: shot {s.Shots} ({gun.Label}, perturb {perturb:F2})");
+    }
+
+    /// <summary>
+    /// Rounds this life still carries for the weapon held: what it spawned with (weapons.json "ammo") less the shots
+    /// sent since. A new player record is a new life, with full ammo. Null when the weapon or its ammo is not known.
+    /// [guess] Weapons sharing an ammo type are counted apart; care stations are counted (Refill), pickups are not.
+    /// </summary>
+    private int? AmmoLeftOf(State s, PlayerRecord p, uint? slot)
+    {
+        if (p.Id != s.AmmoLife)
+        {
+            s.AmmoLife = p.Id;
+            s.AmmoLeft.Clear();
+            s.DryLogged = false;
+        }
+        if (slot is not { } w || w >= _ammo.Length || _ammo[w] is not [var initial, ..])
+            return null;
+        return s.AmmoLeft.TryGetValue(w, out int left) ? left : initial;
+    }
+
+    /// <summary>
+    /// A care station's refill, as the host gives it (Arsenal/RefillStations "CareStation": every update_ms, to anyone
+    /// within radius): while the bot stands in one, the held weapon's count grows by its "refill" each update, up to
+    /// what it can carry (weapons.json "ammo" max). [guess] Measured as a sphere round the station from the bot's
+    /// object, which may count a little less than the host gives (never more); the host's own range test is not read.
+    /// [guess] Only the held weapon is counted. Returns the rounds now carried.
+    /// </summary>
+    private int Refill(BridgeBot bot, State s, uint weapon, int left, Vector3 game, long now)
+    {
+        int station = -1;
+        for (int i = 0; i < _supply.Count && station < 0; i++)
+            if (Vector3.DistanceSquared(_supply[i].At, game) <= _careRadius * _careRadius)
+                station = i;
+        if (station < 0)
+        {
+            s.AtStation = -1;
+            return left;
+        }
+        if (s.AtStation != station)
+        {
+            s.AtStation = station;
+            s.RefillLogged = false;
+            s.NextRefillAt = now + _careUpdateMs;
+            _host.Log($"{bot.Name}: at care station {_supply[station].Name} with {left} rounds of {WeaponName(weapon)}");
+            return left;
+        }
+        if (now < s.NextRefillAt)
+            return left;
+        s.NextRefillAt = now + _careUpdateMs;
+        // The station refills every ammo the player carries: the held weapon, the ones counted this life, and the
+        // own grid's primary and secondary (so a bot on its secondary gets its primary back).
+        HashSet<uint> carried = [weapon, .. s.AmmoLeft.Keys];
+        if (PrimaryOf(s.GridSent) is { } gp)
+            carried.Add(gp);
+        if (SecondaryOf(s.GridSent) is { } gs)
+            carried.Add(gs);
+        int heldNow = left;
+        foreach (uint w in carried)
+        {
+            if (w >= _refill.Length || _refill[w] is not { } per || w >= _ammo.Length || _ammo[w] is not [var initial, var max])
+                continue;
+            int was = w == weapon ? left : s.AmmoLeft.TryGetValue(w, out int l) ? l : initial;
+            if (was >= max)
+                continue;
+            int got = Math.Min(max, was + per);
+            s.AmmoLeft[w] = got;
+            if (w == weapon)
+            {
+                heldNow = got;
+                if (was == 0)
+                    s.DryLogged = false;
+                if (got == max && !s.RefillLogged) // once a visit, not after each shot's top-up while standing in it
+                {
+                    s.RefillLogged = true;
+                    _host.Log($"{bot.Name}: refilled to {max} rounds at {_supply[station].Name}");
+                }
+            }
+        }
+        return heldNow;
+    }
+
+    /// <summary>The profile gun of the weapon the bot holds (by its pack), else the default gun.</summary>
+    private Profile.GunSpec? GunOf(PlayerRecord p) =>
+        SlotOf(p) is { } w && _gunOfWeapon.TryGetValue(w, out Profile.GunSpec? g) ? g : Held;
+
+    /// <summary>
+    /// This shot's perturb (game.json bridge "bloom"): the bot's stance now plus its firing streak, which falls off
+    /// between shots and grows with each one.
+    /// </summary>
+    private float NextPerturb(BridgeBot bot, State s, long now)
+    {
+        if (s.StreakAt != 0)
+            s.Streak = MathF.Max(0f, s.Streak - _bloom.RecoverPerS * (now - s.StreakAt) / 1000f);
+        s.StreakAt = now;
+        bool moving = bot.Velocity.LengthSquared() > 0.09f;
+        float perturb = _bloom.Perturb(moving, bot.Sprinting, bot.InAir, _crouchOn && bot.Crouched, s.Streak);
+        s.Streak = MathF.Min(s.Streak + _bloom.PerShot, _bloom.ShotsMax);
+        return perturb;
     }
 
     /// <summary>
@@ -414,7 +995,8 @@ public sealed class GciAdapter : IGameAdapter
     private void Reload(BridgeBot bot, PlayerRecord p, Profile.GunSpec gun, long now)
     {
         State s = Of(bot);
-        int ms = _space.ReloadMs > 0 ? _space.ReloadMs : (int)(gun.Item.ReloadS * 1000);
+        // The reload animation's length is the default gun's (game.json anims); any other gun takes its profile time.
+        int ms = _space.ReloadMs > 0 && gun.Item.Id == HeldItemId ? _space.ReloadMs : (int)(gun.Item.ReloadS * 1000);
         s.ReloadUntil = now + Math.Max(ms, 1);
         bool sent = false;
         uint? slot = SlotOf(p);
@@ -500,12 +1082,17 @@ public sealed class GciAdapter : IGameAdapter
         Vector3? to = nav.DropAt(new Vector3(pad.Centre, pad.Floor), bot.Velocity, out Vector3 end) && end.Z > pad.Floor + 0.5f ? end : null;
         // Only to a floor the mesh has (a link's end the build could not join to a floor leads nowhere).
         if (to is { } t0 && !nav.Floor(t0, out _, out Vector3 onMesh, across: 0.3f, below: 0.5f, above: 0.5f))
-        {
-            _host.Log($"{bot.Name}: {pad.Name}'s link to ({t0.X:F1}, {t0.Y:F1}, {t0.Z:F1}) ends off the mesh; flying without it");
             to = null;
-        }
-        if (to is null && now - s.OnPadSince < PadWaitMs)
+        // No landing on the mesh: no flight. A flight without one was steered by the stick and came down on whatever
+        // floor the mesh had under it, through roofs and walls the mesh leaves out (unreachable roofs are pruned), or
+        // fell on past the level's bottom (live 2026-12-15: bots in walls and under the map). The host does not bounce
+        // a seat itself (it goes where its updates put it), so the bot just walks over the pad.
+        if (to is null)
+        {
+            if (now - s.OnPadSince >= PadWaitMs && _padsWithoutLanding.Add(pad.Name))
+                _host.Log($"{bot.Name}: {pad.Name} has no landing on the mesh this way; bots walk over it");
             return;
+        }
         bot.InAir = true;
         s.Flight = pad.Kind;
         bot.VZ = pad.Kind.SpeedUp;
@@ -554,6 +1141,15 @@ public sealed class GciAdapter : IGameAdapter
         bot.VZ -= k.Gravity * Match.Dt;
         if (bot.VZ >= 0 || _host.Map.Nav is not { } nav)
             return;
+        // Fallen far below where it took off with no floor met: lost (past the level's edge, or through a floor the
+        // mesh lacks). Back to where it last stood, before the game shows it under the map.
+        if (bot.Height < s.TakeOff - LostFallM && bot.ReturnToLastGood())
+        {
+            s.FlyTo = null;
+            s.Flight = null;
+            _host.Log($"{bot.Name}: fell {LostFallM:F0} m below its take-off with no floor; put back where it last stood (put back {bot.PutBack})");
+            return;
+        }
         // Coming down: the first floor between the last height and this one.
         Vector3 at = new(bot.Position, was);
         bool fell = bot.Height < s.TakeOff - 40f;

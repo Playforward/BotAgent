@@ -122,6 +122,14 @@
           "0x148"
         ],
         "what": "The arsenal slot (database record index in the weapons category, db vtable +0x94; the arsenal's weapon array at player +0x124 is by this index) of weapon_cached. Live 2026-12-08: host current 0x30a31478 = slot 13; all players own weapon objects for all 86 slots, owned ones have weapon +0x44 != 0 (0x937b44)."
+      },
+      {
+        "name": "crouched",
+        "type": "u8",
+        "path": [
+          "0x102f"
+        ],
+        "what": "[static guess, to confirm live with RE-Work/gci/tools/movebits.py] crouched: the player update's (message 100) bit B after the velocity, stored here by the host's reader 0x87ab00 (which on a change tells every client with message 0xe7 and swaps the player's two physics shapes). The game has a crouch (Siren.gamedb Profile/Commands/Duck on Circle in every PS3 binding; challenge Chal_Misc_CrouchKillsSequence on AnimPropPosture POS_Crouch). The bridge reports people as crouched from it only while bridge \"crouch\" \"enabled\" is true (added 2026-12-15)."
       }
     ]
   },
@@ -437,7 +445,24 @@
       "grid": "0x368",
       "table": "weapons.json",
       "default_weapon": "Unarmed",
+      "custom_slots": 3,
+      "custom_slots_what": "Bots' own loadouts (2026-12-15): the brain builds this many from the catalog (Manifest.LoadoutRules), spawns with its preferred one and may switch at a death (CHOICE loadout). [guess] GCI's own count of custom loadouts is not read yet; only the primary is chosen: each primary pack configuration in weapons.json that the profile has a gun for is a catalog item, and the rest of the grid stays the host's (secondary swapped with the host's primary if the two would match).",
       "what": "Arming bots with their loadout's primary. The host's GameClientData: ServerConnectionMgr *(0x1acb200), its +0xf8 = GameClientData by client id (the host is client 0, live 2026-12-07). The grid of the requested loadout (+0xa8, the one player_info copies) is at loadout +0x270 +0x50 = GameClientData +0x368: 5 slots x 3 bytes (slot s: bytes s, 5+s, 10+s = entry, configuration, skin [guess]; 0xe63c58, 0xe6569c). weapons.json (RE-Work/gci/tools/weapontable.py from Siren.gamedb) turns entry + configuration into the weapon's arsenal index. default_weapon: the weapon the host gives at a respawn (live 2026-12-08: slot 36, Unarmed): bots never copy it and do not shoot or reload with it."
+    },
+    "bloom": {
+      "still": 0.0,
+      "moving": 0.1,
+      "sprinting": 0.2,
+      "airborne": 0.35,
+      "crouched": -0.05,
+      "per_shot": 0.04,
+      "shots_max": 0.2,
+      "recover_per_s": 0.2,
+      "what": "The shot's perturb (message 133, 0..1 sent as byte x 255), as a console sends its weapon's current bloom (2026-12-15, owner approved): the host spreads each shot by (perturb x max + min) x r degrees within the weapon's own ShotPerturbBaseAngles (MESSAGES.md 133), so the bridge adds no spread itself. perturb = the stance term (still, moving, sprinting, airborne; crouched added when crouching) + a firing streak that grows per_shot each shot up to shots_max and falls recover_per_s a second, clamped to 0..1 (so a held automatic burst blooms, 8 shots a second x 0.04 = 0.32 against 0.2 a second back, 3 a second (semi-automatic) 0.12, and careful single shots stay tight). Live 2026-12-15 19:20 (25th Floor) the first numbers (moving 0.3, sprinting 0.55, airborne 0.85, per shot 0.1 up to 0.5) cut kills from about 19 a minute (12-11, perturb 0) to about 4: bots lived long, spent their ammo and the match went quiet; these are a third of them. [guess] all numbers, until measured against people's shots (a console's own perturb byte)."
+    },
+    "crouch": {
+      "enabled": false,
+      "what": "Crouching (2026-12-15). The game has one (Siren.gamedb: Profile/Commands/Duck on Circle in every PS3 binding). While false (the default), bots send the player update's bit B as 0, GCI declares no crouch verb and people are never reported crouched. Set true only once RE-Work/gci/tools/movebits.py shows bit B (player +0x102f) following a person's crouch live (Rule 8): then bots declare \"crouch\", send bit B while the brain holds it, walk at the profile's crouch speed and play the anims layers' \"crouch\" animations; people's world field \"crouched\" sets their crouched flag for the brain."
     },
     "playing": {
       "pointer": "0x019c96c8",
@@ -448,7 +473,7 @@
     "moves": "messages",
     "moves_what": "How bots move: 'messages' (the player update, relay type 9, games/gci via GciPlayerUpdate) or 'direct' (relay type 8, memory writes in seat.c).",
     "messages": {
-      "what": "Client messages the bridge sends for each bot, as op lists for the seat message (relay type 9; bridge/MessageTemplate.cs). Ops: [\"bits\", value, n]; [\"value\", seat value index, n]; [\"struct\", serializer, source]; [\"field\", n, source]; [\"text\", writer method, text] (encoded by the method's \"chars\": 8, or 16-bit big-endian); [\"floats\", vector] (raw, 96 bits). A source is \"host+0x..\" (the host player's GameClientData) or \"seat+0x..\" (the bot's own). Text and values may name a bot property: {name}.",
+      "what": "Client messages the bridge sends for each bot, as op lists for the seat message (relay type 9; bridge/MessageTemplate.cs). Ops: [\"bits\", value, n]; [\"value\", seat value index, n]; [\"struct\", serializer, source]; [\"field\", n, source]; [\"text\", writer method, text] (encoded by the method's \"chars\": 8, or 16-bit big-endian); [\"floats\", vector] (raw, 96 bits); [\"set\", source, {bytes}] (bytes into the seat's own client data, nothing written; seat+.. only). A source is \"host+0x..\" (the host player's GameClientData) or \"seat+0x..\" (the bot's own). Text and values may name a bot property: {name}.",
       "player_info": {
         "what": "Client message 103, the player info a console sends when it picks a class (sender 0xc9ef18, host 0x7d7950 -> 0x84f6b8): it sets the bot's loadout, which 0x6f5e60 applies to its player. The host's own data stands in for what the console takes from its profile: the bot copies the host player's loadout, insignia and the rest. The host's check (0x8e2978) only needs the seat's hello data (LTServer +0x204, GetClientData), which seat_open copied from the host.",
         "ops": [
@@ -515,8 +540,78 @@
         ],
         "ops_what": "In the console's order: id; name (16-bit; 0x8e6d48); 1 bit = 1 (GameClientData +0x3b0, apply the loadout even if unchanged [guess: the console's 'changed' flag]); team 3 = none (keep: the host picks the player's own team when the mode has teams); loadout; insignia; u8 +0x91, u8 +0x92, bit +0x93 [unknown meaning; the host's]; the 0x7c block; u32 (0x8e285c: GameClientData +0xa0, and LTServer +0x200 for the client when non-zero; 0 leaves it); 8-bit text (0x8f23fc, GameClientData +0x6d8 [unknown: maybe a clan tag]; empty)."
       },
+      "player_info_own": {
+        "what": "The player info (103) with the bot's own loadout (added 2026-12-15, relay op 9 approved by the owner): \"set\" writes the bot's 15-byte grid ({grid}: 5 slots x 3 bytes, the primary chosen by the brain from bridge \"loadout\" rules) into the seat's own requested loadout (GameClientData +0x368 = loadout +0xa8 +0x2c0), then the game's own writer 0xe24d20 serializes the seat's loadout (+0xa8), so the costume halves it already holds (from the first player_info, a copy of the host's) go out as the game names them. The host's setter 0x8e5c24 takes it only if 0xe22fa8 holds it valid; its change test 0x8e2e88 compares requested (+0xa8) with applied (+0x3b8), so a new grid is applied (0x6f5e60) [static, RE-Work/gci/v106/work/decomp]. Sent after player_info, and again when the brain picks another loadout at a death (CHOICE loadout).",
+        "ops": [
+          [
+            "set",
+            "seat+0x368",
+            "{grid}"
+          ],
+          [
+            "bits",
+            103,
+            8
+          ],
+          [
+            "text",
+            "wstring",
+            "{name}"
+          ],
+          [
+            "bits",
+            1,
+            1
+          ],
+          [
+            "bits",
+            3,
+            2
+          ],
+          [
+            "struct",
+            "loadout",
+            "seat+0xa8"
+          ],
+          [
+            "struct",
+            "insignia",
+            "host+0x6c0"
+          ],
+          [
+            "field",
+            8,
+            "host+0x91"
+          ],
+          [
+            "field",
+            8,
+            "host+0x92"
+          ],
+          [
+            "field",
+            1,
+            "host+0x93"
+          ],
+          [
+            "struct",
+            "block_7c",
+            "host+0x790"
+          ],
+          [
+            "bits",
+            0,
+            32
+          ],
+          [
+            "text",
+            "string",
+            ""
+          ]
+        ]
+      },
       "shot": {
-        "what": "Client message 133, one weapon shot (console 0xef84a8 when no weapon / target is named; host 0x853c78 reads it with 0xef8868 and fires the player's current weapon, 0x932a24). {seed}, {time} (seat value 1, the server clock), {eye} (the bot's view position, raw floats) and {aim} (unit direction, raw floats) are filled per shot.",
+        "what": "Client message 133, one weapon shot (console 0xef84a8 when no weapon / target is named; host 0x853c78 reads it with 0xef8868 and fires the player's current weapon, 0x932a24). {seed}, {perturb} (the bloom, bridge \"bloom\"), {time} (seat value 1, the server clock), {eye} (the bot's view position, raw floats) and {aim} (unit direction, raw floats) are filled per shot.",
         "ops": [
           [
             "bits",
@@ -540,7 +635,7 @@
           ],
           [
             "bits",
-            0,
+            "{perturb}",
             8
           ],
           [
@@ -557,7 +652,7 @@
             "{aim}"
           ]
         ],
-        "ops_what": "id; 1 bit 0 (no extra byte: host +0x54); u8 random seed (+0x64); u8 perturb count 1 (+0x65) [guess]; u8 perturb 0 (+0x38, byte / 255: 0 = no spread) [guess]; u32 fire time = server clock (+0x58) [guess]; fire position, 96 bits raw (host +0xc and the flash position +0x18); path, 96 bits raw (host +0x0: unit direction, as FEAR's WeaponFireInfo vPath) [guess]."
+        "ops_what": "id; 1 bit 0 (no extra byte: host +0x54); u8 random seed (+0x64); u8 perturb count 1 (+0x65) [guess]; u8 {perturb} (+0x38, byte / 255; MESSAGES.md 133 [static 2026-12-10]: the host turns each shot by (perturb x max + min) x r degrees, [min, max] the weapon's ShotPerturbBaseAngles, r from the seed), from the bot's state (bridge \"bloom\", since 2026-12-15; was always 0); u32 fire time = server clock (+0x58) [guess]; fire position, 96 bits raw (host +0xc and the flash position +0x18); path, 96 bits raw (host +0x0: unit direction, as FEAR's WeaponFireInfo vPath) [guess]."
       },
       "equip": {
         "what": "Client message 129, change weapon (host: OnMessage case 129 at 0x7dd424, inline: the sender's player, ReadDatabaseRecord weapon (category db +0x108) and ammo (+0x10c), then CPlayerObj change weapon 0x847224 -> arsenal 0x93ca10(player +0xf8, weapon, ammo, 0, 1), which sets the current weapon (player +0x120); 0x7d6350 is the same read for another path). A bot sends it while alive with no current weapon, after its player info, as a console picks its weapon after spawning. {weapon_slot}: the host player's current weapon slot (world weapon_slot, when weapon_cached is its current weapon); the bot owns it, having copied the host's loadout. (Live 2026-12-08: 152 is not this; its bit-0 path reloads (0x9313f0), its bit-1 path fires a weapon once.)",
@@ -722,7 +817,13 @@
           "mpJump",
           1.0,
           100
-        ]
+        ],
+        "crouch": [
+          "mpCrouch_Idle",
+          1.0,
+          367
+        ],
+        "crouch_what": "Crouched, still (node 367 measured on the host, NOTES.md). The crouch-walk animation and node are not measured yet: crouch_moving is left out, so a crouched bot that moves plays mpCrouch_Idle too [guess, to measure with animdump.py while a person crouch-walks]. Used only with bridge \"crouch\" \"enabled\"."
       },
       {
         "tracker": "0x1a",

@@ -78,6 +78,93 @@ public sealed class BridgePhase1Tests
         return list;
     }
 
+    /// <summary>
+    /// WO-2026-12-14 A.4: attached to a separate BotBrain.Host that restarts
+    /// mid-match, the bridge gets the link back by itself, asks the new world
+    /// for the same slots, and the new world's bot takes over the seat already
+    /// in the game: no second seat opened, none closed.
+    /// </summary>
+    [Fact]
+    public void A_bridge_on_an_external_brain_keeps_its_seats_through_a_brain_restart()
+    {
+        GameSpace space = GciSpace();
+        GridMap map = BuildMap("mp_bridge_relink", new Vector2(0, 0));
+        Fakes.FakeRelay relay = new(0x100u);
+        using TcpListener listener = new(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using ManualResetEventSlim drop = new(false);
+        List<int> reoffered = [];
+        bool stop = false;
+        Thread brain = new(() =>
+        {
+            try
+            {
+                using (TcpClient first = listener.AcceptTcpClient())
+                {
+                    FrameStream frames = new(first.GetStream());
+                    while (frames.Read(out MessageType type, out ReadOnlyMemory<byte> _))
+                    {
+                        if (type == MessageType.Hello)
+                            frames.WriteJson(MessageType.Welcome, new Welcome { WorldId = 1, MapLoaded = true });
+                        else if (type == MessageType.Seats)
+                        {
+                            frames.WriteJson(MessageType.SeatTake, new SeatTake { Slot = 0, Name = "Before", AccountId = "acct-before" });
+                            break;
+                        }
+                    }
+                    drop.Wait(5000);
+                    first.Client.Close(); // the Host process is gone
+                }
+                using TcpClient second = listener.AcceptTcpClient();
+                using FrameStream again = new(second.GetStream());
+                while (!Volatile.Read(ref stop) && again.Read(out MessageType type, out ReadOnlyMemory<byte> payload))
+                {
+                    if (type == MessageType.Hello)
+                        again.WriteJson(MessageType.Welcome, new Welcome { WorldId = 2, MapLoaded = true });
+                    else if (type == MessageType.Seats)
+                    {
+                        SeatsMessage seats = Json.Decode<SeatsMessage>(payload.ToArray());
+                        lock (reoffered)
+                            reoffered.AddRange(seats.Slots.Select(x => x.Slot));
+                        again.WriteJson(MessageType.SeatTake, new SeatTake { Slot = 0, Name = "After", AccountId = "acct-after" });
+                    }
+                    else if (type == MessageType.Bye)
+                        break;
+                }
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException)
+            {
+            }
+        }) { IsBackground = true };
+        brain.Start();
+
+        List<string> log = [];
+        using Match match = new(space, TestProfile(), map, relay, bots: 1, new GciAdapter());
+        match.Log += line => { lock (log) log.Add(line); };
+        relay.TargetMatch = match;
+        try
+        {
+            Assert.True(match.Start("127.0.0.1", port, [], reconnect: true));
+            Assert.True(SpinWait.SpinUntil(() => relay.OpenedSeats.Count == 1, 8000), "the bot's seat never opened");
+            Thread.Sleep(300); // the seat reply lands on the bot
+
+            drop.Set();
+            Assert.True(SpinWait.SpinUntil(() => { lock (log) return log.Any(l => l.Contains("After takes over seat 0x00000100")); }, 10000),
+                "the new world's bot did not take over the seat: " + string.Join(" | ", log));
+            lock (reoffered)
+                Assert.Equal([0], reoffered);
+            Thread.Sleep(300);
+            Assert.Single(relay.OpenedSeats);
+            Assert.Empty(relay.ClosedSeats);
+        }
+        finally
+        {
+            Volatile.Write(ref stop, true);
+            drop.Set();
+        }
+    }
+
     [Fact]
     public void PartD_synthesizes_shot_damage_and_death_events_after_observe()
     {

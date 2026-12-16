@@ -15,7 +15,9 @@ namespace BotAgent.Bridge;
 /// <item>["struct", serializer name, source], ["field", n, source]: source "host+0x.." or "seat+0x..";</item>
 /// <item>["text", writer method name, text]: text may hold "{var}"s; encoded by the method's "chars" (8, or 16-bit
 /// big-endian);</item>
-/// <item>["floats", "{var}"]: a vector as raw floats (96 bits).</item>
+/// <item>["floats", "{var}"]: a vector as raw floats (96 bits);</item>
+/// <item>["set", source, "{var}"]: the bytes (a byte[]) into the seat's own client data (source "seat+0x.." only), for a
+/// later struct / field op to serialize; nothing is written to the message.</item>
 /// </list>
 /// </summary>
 public sealed class MessageTemplate
@@ -27,6 +29,7 @@ public sealed class MessageTemplate
     private sealed record FieldOp(int N, ushort Source) : Op;
     private sealed record TextOp(int Method, bool Wide, string Text) : Op;
     private sealed record FloatsOp(string Var) : Op;
+    private sealed record SetOp(ushort Source, string Var) : Op;
 
     private readonly List<Op> _ops = [];
     public string Name { get; }
@@ -45,6 +48,8 @@ public sealed class MessageTemplate
                 "field" => new FieldOp(o[1].GetInt32(), Source(o[2].GetString()!)),
                 "text" => new TextOp(space.WriterMethod(o[1].GetString()!), space.WriterChars(o[1].GetString()!) == 16, o[2].GetString()!),
                 "floats" => new FloatsOp(o[1].GetString()!),
+                "set" => Source(o[1].GetString()!) is var src && (src & SeatMessage.SourceSeat) != 0 ? new SetOp(src, o[2].GetString()!)
+                    : throw new InvalidDataException($"game.json message {name}: a set writes only seat+.."),
                 _ => throw new InvalidDataException($"game.json message {name}: unknown op \"{kind}\""),
             });
         }
@@ -90,6 +95,9 @@ public sealed class MessageTemplate
                 case FloatsOp f:
                     Vector3 v3 = (Vector3)Var(vars, f.Var);
                     m.Floats(v3.X, v3.Y, v3.Z);
+                    break;
+                case SetOp s:
+                    m.Set(s.Source, (byte[])Var(vars, s.Var));
                     break;
             }
     }

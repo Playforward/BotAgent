@@ -97,7 +97,7 @@ MatchLifecycle lifecycle = new(space, maps, (map, players) =>
 {
     Match m = new(space, profile, map, relay, bots, GameAdapters.Create(adapterName)!);
     m.Log += Log;
-    if (!m.Start(brainHost, brainPort, players))
+    if (!m.Start(brainHost, brainPort, players, reconnect: brain is null)) // a separate BotBrain.Host can restart mid-match
     {
         m.Dispose();
         return null;

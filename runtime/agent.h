@@ -159,6 +159,11 @@ struct relay_ack {
 #define MSG_OP_STRUCT 6 /* u8 op, u8 serializer index (game.json "messages" serializers), u16 source */
 #define MSG_OP_FIELD 7  /* u8 op, u8 n (1-32), u16 source: the field's low n bits (u8 if n <= 8, u16 if <= 16, else u32) */
 #define MSG_OP_TEXT 8   /* u8 op, u8 writer method index, u16 bytes (<= MSG_TEXT_MAX; the agent ends it), the text padded to 4 */
+/* Bytes into the seat's own client data (source bit 15 must be set: never the host player's), before the operations
+ * after it serialize them (approved 2026-12-15: a bot's own loadout grid). u8 op, u8 0, u16 source, u16 bytes
+ * (1-MSG_SET_MAX), u16 0, then the bytes padded to 4. Writes nothing to the message. */
+#define MSG_OP_SET 9
+#define MSG_SET_MAX 64
 #define MSG_SOURCE_SEAT 0x8000u
 #define MSG_TEXT_MAX 256
 

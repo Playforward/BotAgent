@@ -10,7 +10,9 @@ namespace BotAgent.Bridge;
 /// </summary>
 public sealed class SeatMessage
 {
-    private const byte OpBits = 1, OpData = 2, OpWrite = 3, OpAnim = 4, OpValue = 5, OpStruct = 6, OpField = 7, OpText = 8;
+    private const byte OpBits = 1, OpData = 2, OpWrite = 3, OpAnim = 4, OpValue = 5, OpStruct = 6, OpField = 7, OpText = 8, OpSet = 9;
+    /// <summary>Most bytes one set operation writes (runtime/agent.h MSG_SET_MAX).</summary>
+    public const int SetMax = 64;
     /// <summary>Source bit 15: the seat's own client data rather than the host player's.</summary>
     public const ushort SourceSeat = 0x8000;
     /// <summary>Longest text the agent takes (runtime/agent.h MSG_TEXT_MAX).</summary>
@@ -116,6 +118,28 @@ public sealed class SeatMessage
         _ops.AddRange(text);
         if (text.Length == 0)
             _ops.Add(0);
+        while (_ops.Count % 4 != 0)
+            _ops.Add(0);
+        return this;
+    }
+
+    /// <summary>
+    /// Bytes into the seat's own client data at <paramref name="source"/> (which must carry <see cref="SourceSeat"/>:
+    /// the agent never writes the host player's), for the operations after it to serialize with the game's own code.
+    /// Writes nothing to the message (relay op 9, approved 2026-12-15 for bots' own loadouts).
+    /// </summary>
+    public SeatMessage Set(ushort source, ReadOnlySpan<byte> bytes)
+    {
+        if ((source & SourceSeat) == 0)
+            throw new ArgumentException("a set writes only the seat's own client data (seat+..)", nameof(source));
+        if (bytes.Length is < 1 or > SetMax)
+            throw new ArgumentOutOfRangeException(nameof(bytes), $"1..{SetMax} bytes");
+        Head(OpSet, 0, source);
+        _ops.Add((byte)(bytes.Length >> 8));
+        _ops.Add((byte)bytes.Length);
+        _ops.Add(0);
+        _ops.Add(0);
+        _ops.AddRange(bytes);
         while (_ops.Count % 4 != 0)
             _ops.Add(0);
         return this;

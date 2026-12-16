@@ -30,6 +30,10 @@ public sealed class Match : IDisposable, IBridgeHost
     private readonly Dictionary<int, BridgeBot> _bySlot = [];
     private readonly Dictionary<int, byte> _wantedTeams = [];
     private readonly List<PlayerRecord> _orphans = [];
+    /// <summary>The brain's WELCOME after the link came back (external brain only), for the tick loop to act on.</summary>
+    private Welcome? _relink;
+    /// <summary>Tries to get a dropped link to an external brain back before the match's bots stop [guess: about half a minute].</summary>
+    public const int ReconnectTries = 6;
     private AttachClient? _attach;
     private Thread? _tickThread;
     private volatile bool _stop;
@@ -81,12 +85,13 @@ public sealed class Match : IDisposable, IBridgeHost
         _adapter = adapter;
         FootMotorConfig motor = profile.ToFootMotorConfig() with { PitchMin = -1.3f, PitchMax = 1.3f };
         _motor = new FootBodyMotor(space.Gravity > 0 ? motor with { Gravity = space.Gravity } : motor);
+        // The adapter first: its game data may decide which verbs it declares.
+        adapter.Attach(this);
         _bitSprint = BitOf("sprint");
         _bitCrouch = BitOf("crouch");
         _bitProne = BitOf("prone");
         _bitAim = BitOf("aim");
         _relay.PeekReplied += OnPeek;
-        adapter.Attach(this);
     }
 
     /// <summary>
@@ -198,6 +203,7 @@ public sealed class Match : IDisposable, IBridgeHost
     Random IBridgeHost.Random => _random;
     void IBridgeHost.Send(BridgeBot bot, SeatMessage message, bool reliable) => _messages.Add(new OutMessage(bot.Seat, message, reliable));
     void IBridgeHost.SendChoice(ChoiceMessage choice) => _attach?.SendChoice(choice);
+    void IBridgeHost.SendLoadoutState(LoadoutStateMessage state) => _attach?.SendLoadoutState(state);
     void IBridgeHost.Log(string text) => Log?.Invoke(text);
 
     void IBridgeHost.Shot(BridgeBot bot, PlayerRecord player, Vector3 eye, Vector3 aim)
@@ -207,7 +213,14 @@ public sealed class Match : IDisposable, IBridgeHost
     }
 
     /// <summary>Links to the brain and asks it for the bots; false if the brain can't be used.</summary>
-    public bool Start(string host, int port, IReadOnlyList<PlayerRecord> world)
+    /// <param name="reconnect">
+    /// Get the link back when it drops (WO-2026-12-14 A.4): only for a brain
+    /// in its own process (<c>--brain HOST:PORT</c>), which can restart under
+    /// a running match. The bots keep their seats in the game meanwhile and
+    /// are handed to the new world's seats as the bot seats already in the
+    /// match are at a bridge restart.
+    /// </param>
+    public bool Start(string host, int port, IReadOnlyList<PlayerRecord> world, bool reconnect = false)
     {
         AttachClient? attach = null;
         try
@@ -216,7 +229,19 @@ public sealed class Match : IDisposable, IBridgeHost
             attach.SeatTaken += OnSeatTaken;
             attach.SeatLeft += OnSeatLeft;
             attach.ChoiceReplied += OnChoiceReplied;
+            attach.LoadoutUpdateReceived += OnLoadoutUpdate;
             attach.Disconnected += OnBrainDisconnected;
+            if (reconnect)
+            {
+                // 0.5, 1, 2, 4, 8, 16 s, then the match's bots stop as before.
+                attach.Reconnect = new ReconnectPolicy { MaxAttempts = ReconnectTries };
+                attach.Reconnected += welcome => { lock (_gate) _relink = welcome; };
+                attach.ReconnectGaveUp += () =>
+                {
+                    Log?.Invoke("the brain did not come back; the bots stop");
+                    _stop = true;
+                };
+            }
 
             _teams = _adapter.Teams(world);
             Welcome welcome = attach.Connect(host, port, Manifest());
@@ -323,13 +348,60 @@ public sealed class Match : IDisposable, IBridgeHost
         }
     }
 
-    private void OnBrainDisconnected(Exception? error) => _stop = true;
+    private void OnBrainDisconnected(Exception? error)
+    {
+        if (_attach is { Reconnect: not null })
+            Log?.Invoke($"the link to the brain went down ({error?.Message ?? "closed"}); the bots stand still while it comes back");
+        else
+            _stop = true;
+    }
+
+    /// <summary>
+    /// The link came back: the brain has a new world with nobody in it. Every
+    /// bot's seat in the game becomes a seat to take over (as at a bridge
+    /// restart), and the same slots are asked for again; the new world's
+    /// seats take them over team by team.
+    /// </summary>
+    private void Relink(Welcome welcome, AttachClient attach)
+    {
+        if (!welcome.MapLoaded)
+        {
+            Log?.Invoke($"the brain came back without the map package {_map.Id}; the bots stop");
+            _stop = true;
+            return;
+        }
+        List<SeatInfo> wanted = [];
+        lock (_gate)
+        {
+            foreach (BridgeBot bot in _bots)
+            {
+                _adapter.OnSeatClosed(bot);
+                if (bot.Seat != 0)
+                    _orphans.Add(new PlayerRecord(0, 0, bot.Team, default, default, 0, 0, bot.Seat, 0));
+            }
+            _bots.Clear();
+            _bySlot.Clear();
+            foreach ((int slot, byte team) in _wantedTeams.OrderBy(w => w.Key))
+                wanted.Add(new SeatInfo { Slot = slot, Team = team });
+        }
+        attach.SendSeats(new SeatsMessage { Slots = wanted });
+        attach.SendObjectives(new ObjectivesMessage());
+        attach.SendPhase(new PhaseMessage { Phase = "live" });
+        Log?.Invoke($"the brain is back (world {welcome.WorldId}); asked again for {wanted.Count} seats, {_orphans.Count} in the game to take over");
+    }
 
     private void OnChoiceReplied(ChoiceReply reply)
     {
         lock (_gate)
             if (_bySlot.TryGetValue(reply.Slot, out BridgeBot? bot))
                 _adapter.OnChoiceReply(bot, reply);
+    }
+
+    private void OnLoadoutUpdate(LoadoutUpdateMessage update)
+    {
+        lock (_gate)
+            if (_bySlot.TryGetValue(update.Slot, out BridgeBot? bot))
+                _adapter.OnLoadoutUpdate(bot, update);
     }
 
     private TeamsSpec _teams = new();
@@ -415,6 +487,11 @@ public sealed class Match : IDisposable, IBridgeHost
                 next = Math.Max(next + 1000 / TickHz, now - 100);
                 _tick++;
                 moves.Clear();
+                Welcome? relink;
+                lock (_gate)
+                    (relink, _relink) = (_relink, null);
+                if (relink is not null)
+                    Relink(relink, attach);
                 PollPlaying(now);
                 lock (_gate)
                 {
@@ -534,6 +611,7 @@ public sealed class Match : IDisposable, IBridgeHost
                 Correct(bot, there);
             Turn(bot);
             Walk(bot);
+            KeepOnMesh(bot);
             Vector3 game = _space.ToGame(bot.Position, bot.Height + bot.Lift);
             Quaternion q = _space.Space.GameRotation(bot.Yaw);
             bot.Sent = _space.ToBrain(game);
@@ -559,6 +637,15 @@ public sealed class Match : IDisposable, IBridgeHost
         bool onFloor = _map.Nav is { } nav && nav.Floor(feet, out bot.Polygon, out floor, across: 0.5f, below: 0.6f, above: 0.6f);
         if (onFloor)
             bot.Height = floor.Z;
+        else if (_map.Nav is { } nav2 && !nav2.Floor(feet, out _, out _, across: 0.5f, below: 8f, above: 0.05f) && bot.ReturnToLastGood())
+        {
+            // Pushed somewhere with no floor under it (into a wall, over the level's edge): not followed into the
+            // void; it goes back to where it last stood, and its next update moves the game's copy there too.
+            bot.Sent = there;
+            if (bot.PutBack % 10 == 1)
+                Log?.Invoke($"{bot.Name}: the game has it at ({there.X:0.0}, {there.Y:0.0}, {there.Z:0.0}) m with no floor under it; put back where it last stood (put back {bot.PutBack})");
+            return;
+        }
         else
         {
             // In the air: the adapter may fly it down from here (as a jump comes down).
@@ -573,10 +660,37 @@ public sealed class Match : IDisposable, IBridgeHost
                 + $"going on from there{(bot.InAir ? ", falling" : "")} (correction {bot.Corrections})");
     }
 
+    /// <summary>
+    /// Remembers where a walking bot stands on the mesh; a bot that is neither in a flight nor on the mesh (walking on
+    /// the grid, where nothing stops it at a wall or a level's edge: live 2026-12-15, bots in walls and under the map)
+    /// goes onto the floor close under it, else back to that spot.
+    /// </summary>
+    private void KeepOnMesh(BridgeBot bot)
+    {
+        if (_map.Nav is not { } nav || bot.InAir)
+            return;
+        if (bot.Polygon != 0)
+        {
+            bot.LastGood = new Vector3(bot.Position, bot.Height);
+            bot.LastGoodPolygon = bot.Polygon;
+            return;
+        }
+        if (nav.Floor(new Vector3(bot.Position, bot.Height), out long polygon, out Vector3 floor, across: 0.75f, below: 1.5f, above: 0.75f))
+        {
+            bot.Position = new Vector2(floor.X, floor.Y);
+            bot.Height = floor.Z;
+            bot.Polygon = polygon;
+        }
+        else if (bot.ReturnToLastGood() && bot.PutBack % 10 == 1)
+            Log?.Invoke($"{bot.Name}: off the mesh at ({bot.Position.X:0.0}, {bot.Position.Y:0.0}) with no floor near; put back where it last stood (put back {bot.PutBack})");
+    }
+
     private void Place(BridgeBot bot, Vector3 there, Quaternion rot)
     {
         bot.Alive = true;
+        bot.LastGoodPolygon = 0;
         bot.InMag = -1;
+        bot.Reserve = -1;
         bot.InAir = false;
         bot.VZ = 0;
         bot.Position = new Vector2(there.X, there.Y);
@@ -828,7 +942,7 @@ public sealed class Match : IDisposable, IBridgeHost
                     Entity = p.Id,
                     ControlMode = ControlMode.FootShooter,
                     AmmoInMag = (ushort)Math.Max(bot.InMag, 0),
-                    AmmoReserve = 999,
+                    AmmoReserve = (ushort)(bot.Reserve >= 0 ? bot.Reserve : 999),
                 };
             }
             else
@@ -842,6 +956,9 @@ public sealed class Match : IDisposable, IBridgeHost
                 e.Yaw = _space.Space.BrainYaw(p.Rot);
                 // [guess] A game's object rotation may be yaw-only (pitch then reads 0); BrainPitch extracts pitch if present.
                 e.Pitch = _space.Space.BrainPitch(p.Rot);
+                // A person's stance, where the game reports it and the adapter declares the verb.
+                if (alive && _bitCrouch != 0 && p.Crouched != 0)
+                    e.Flags |= EntityFlags.Crouched;
                 if (!p.IsSeat)
                 {
                     e.Flags |= EntityFlags.Human;
@@ -856,6 +973,7 @@ public sealed class Match : IDisposable, IBridgeHost
             }
             frame.Entities[frame.EntityCount++] = e;
         }
+        _adapter.FillEntities(frame);
     }
 
     public void Dispose()
