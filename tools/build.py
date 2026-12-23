@@ -35,6 +35,8 @@ import subprocess
 import sys
 import tempfile
 
+from upperhalf import dirty_uses
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 R_PPC_ADDR32, R_PPC_ADDR16_LO, R_PPC_ADDR16_HA, R_PPC_REL24, R_PPC_REL14 = 1, 4, 6, 10, 11
 
@@ -105,9 +107,9 @@ class Obj:
                 sys.exit(f'{self.path}: REL relocations are not supported')
 
 
-TYPE_SIZE = {'u8': 1, 'u16': 2, 'u32': 4, 'f32': 4, 's8': 1, 's16': 2, 's32': 4}
+TYPE_SIZE = {'u8': 1, 'u16': 2, 'u32': 4, 'f32': 4, 's8': 1, 's16': 2, 's32': 4, 'f64': 8}  # f64: read by path only
 CTYPE = {1: 'u8', 2: 'u16', 4: 'u32'}
-WORLD_MTU = 1400  # bytes per world message at most
+WORLD_MTU = 2560  # bytes per world message at most (runtime/agent.h WORLD_MESSAGE_MAX); IP splits it over two frames
 
 
 AGENT_LOG_ENTRY_OFFSET = 0x64  # runtime/agent.h: offsetof(struct agent_state, log_entry)
@@ -134,6 +136,8 @@ def world_source(world):
         if 'vcall' in f:
             if f.get('count', 1) != 1:
                 sys.exit(f"world field {f['name']}: a vcall returns one value")
+            if es not in CTYPE:
+                sys.exit(f"world field {f['name']}: a vcall returns a 32-bit value, not {f['type']}")
             slot = int(f['vcall'])
             body.append(f'    {{ u32 vt = rd32(obj); u32 opd = vt ? rd32(vt + {slot * 4:#x}u) : 0;')
             body.append(f'      u32 v = opd ? (u32)bb_call_opd(opd, obj, 0, 0, 0, 0, 0) : 0xffffffffu;')
@@ -255,9 +259,12 @@ def compile_all(game_dir, defines, work, extra_c=()):
         objs.append(o)
     for c in sorted((ROOT / 'runtime').glob('*.c')) + sorted(game_dir.glob('*.c')) + list(extra_c):
         o = work / (c.parent.name + '-' + c.stem + '.o')
+        # Only the mover does float arithmetic, with the PPU's FPU (hook_entry saves f0-f13 and the FPSCR); every
+        # other file stays soft-float, so floats never pass between them except as raw bits.
+        fpu = ['-mhard-float', '-fno-math-errno'] if c.parent.name == 'runtime' and c.stem == 'mover' else ['-msoft-float']
         subprocess.run(['clang', '--target=powerpc-unknown-linux-gnu', '-mcpu=ppc64', '-O2', '-ffreestanding',
                         '-fno-pic', '-fno-jump-tables', '-fno-asynchronous-unwind-tables', '-fno-unwind-tables',
-                        '-msoft-float', '-mno-altivec', '-Wall', '-Werror', f'-I{ROOT / "runtime"}', *flags,
+                        *fpu, '-mno-altivec', '-Wall', '-Werror', f'-I{ROOT / "runtime"}', *flags,
                         '-c', str(c), '-o', str(o)], check=True)
         objs.append(o)
     return objs
@@ -368,6 +375,16 @@ def main():
         defines['MESSAGES'] = '1'
         defines.update({f'MSG_{k}': v['value'] + ('u' if v['value'].startswith('0x') else '')
                         for k, v in messages['values'].items()})
+    mover = game.get('mover')
+    if mover and mover.get('enabled', True):
+        if not messages:
+            sys.exit('"mover" needs "messages" (it runs as a seat message operation)')
+        defines['MOVER'] = '1'
+        defines.update({f'MOVER_{k}': v['value'] + ('u' if v['value'].startswith('0x') else '')
+                        for k, v in mover['values'].items()})
+        # Floats as raw IEEE bits: the agent has no data section to hold float constants (runtime/mover.c).
+        defines.update({f'MOVER_F_{k}': f"{struct.unpack('>I', struct.pack('>f', float(v['value'])))[0]:#010x}u"
+                        for k, v in mover['floats'].items()})
     log = game.get('log')
     if log:
         defines['LOG_HOOKS'] = '1'
@@ -378,6 +395,13 @@ def main():
                 actual = word_at(a.eboot, int(h['address'], 16))
                 if actual != int(h['original'], 16):
                     sys.exit(f"log hook {h['name']}: word at {h['address']} is {actual!r} not {h['original']}")
+    patches = game.get('patches', [])
+    if a.eboot:
+        for p in patches:
+            if 'original' in p:
+                actual = word_at(a.eboot, int(p['address'], 16))
+                if actual != int(p['original'], 16):
+                    sys.exit(f"patch {p['name']}: word at {p['address']} is {actual!r} not {p['original']}")
     world = game.get('world')
     world_desc = ''
 
@@ -401,6 +425,8 @@ def main():
                             'WORLD_FIELDS_SIZE': str(size - 4), 'WORLD_MAX': str(max_records),
                             'WORLD_EVERY': str(int(world.get('every', 1)))})
             layout, _ = world_layout(world)
+            state_at = next(off for f, off, _ in layout if f['name'] == 'state')
+            defines.update({'WORLD_STATE_AT': str(state_at), 'WORLD_ALIVE': str(int(str(game['seats']['values']['PLAYER_ALIVE']['value']), 0))})
             world_desc = (f'world record {size} bytes: id@0 ' +
                           ' '.join(f"{f['name']}@{off}" for f, off, n in layout) +
                           f'; up to {max_records} records every {world.get("every", 1)} frame(s)')
@@ -413,8 +439,14 @@ def main():
     # low word into the upper half of the register, and an address made from it faults (live 2026-12-08: x & ~0x8000).
     for i, w in enumerate(words):
         if w >> 26 in (20, 21, 23) and (w >> 6) & 31 > (w >> 1) & 31:
-            raise SystemExit(f'word {i} (offset {4 * i:#x}): {w:#010x} is a 32-bit rotate with a wrapping mask; '
+            fn = max(((v, k) for k, v in syms.items() if v <= 4 * i and k != '__blob_end'), default=(0, '?'))
+            raise SystemExit(f'word {i} (offset {4 * i:#x}, {fn[1]}+{4 * i - fn[0]:#x}): {w:#010x} is a 32-bit rotate with a wrapping mask; '
                              'write the mask without a hole (e.g. x & 0x7fff, not x & ~0x8000)')
+    bad = dirty_uses(words, syms)
+    if bad:
+        raise SystemExit('\n'.join(f'{fn}+{off - syms[fn]:#x} (offset {off:#x}, {w:#010x}): the address may have its upper half set '
+                                   '(an overflow or a negative number); index with a plain counter, not a pointer difference '
+                                   '(tools/upperhalf.py)' for off, fn, w in bad))
 
     name = f"BotAgent: in-game agent (bridge {a.bridge})"
     lines = [
@@ -429,6 +461,7 @@ def main():
         (f'; {world_desc}' if world_desc else '') + '."',
         '    Patch Version: 1.0',
         '    Patch:',
+        *[f"      - [ be32, {int(p['address'], 16):#010x}, {int(p['value'], 16):#010x} ]  # {p['name']}" for p in patches],
         f"      - [ alloc, {game['state_page']['address']}, {game['state_page']['size']} ]",
         f'      - [ calloc, {hook:#010x}, {len(words)} ]',
     ]

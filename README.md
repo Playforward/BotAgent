@@ -36,6 +36,21 @@ patcher not built yet). We ship code, patches and tools, never game files.
 - `tools/probe.py --bots N`: auto-join, keeps N bot seats in every match the host runs (see the probe's help).
 - `tools/walk.py`: walks a seat in a circle around where it stands (via probe.py), to test seat moves.
 - `docs/RELAY-PROTOCOL.md`: the agent ↔ bridge protocol.
+- `docs/P2P-BOT-PLAYBOOK.md`: how to put bots into a peer-to-peer game, step by step, with GCI as the worked example.
+- `runtime/mover.c`: the host-physics mover (seat message op 10): moves a bot from where the host has it against the
+  host's own physics world with the engine's ray cast (game.json "mover"; the bridge uses it with bridge "mover"
+  "enabled"). `tools/movertest.sh` runs it natively against a made-up world (walls, steps, falls, jumps, a roof).
+  Its counters are on the state page: `mover_world` +0x22f0, `mover_moves` +0x22fc, `mover_fallbacks` +0x2300,
+  `mover_rays` +0x2304, `mover_hits` +0x2308 (read with tools/moverwatch.py or peek.py; 0x20 lower in agents built
+  before 2026-12-22). `tools/offline-match.sh <level>` plays a match without the game: bridge, brain and this mover on
+  the level's own collision (tools/worldsim.c), counting bodies that leave the level or go through something.
+- Before installing a patch: `PPC=<patch.yml> tools/movertest.sh` runs the mover's PowerPC code out of that patch
+  (tools/ppcmover.c, 64-bit registers, every address checked). build.py also refuses code that may use a register's
+  upper half as an address (tools/upperhalf.py).
+  `tools/seattest.sh <patch.yml>` does the same for its seat_tick (tools/ppcseat.c): run both.
+- `games/gci/body.json`: what a bot's body plays (animation and tree node by posture, direction and weapon) and each
+  weapon's bloom, made from the game's files by `RE-Work/gci/tools/bodytables.py`; `bridge/Adapters/GciBody.cs` picks
+  from it.
 - `JOURNAL.md`: what was tried and what happened.
 
 ## Build
@@ -57,3 +72,8 @@ enable it. Run `python3 tools/probe.py --game games/gci` on the PC to see heartb
   each frame, plus peek. A match starts with one real player (`../RE-Work/gci/patches/bot-host-solo-launch.yml`).
   Milestone 2 (bot seats: `games/gci/seat.c`, relay messages 5-8): a seat joins and stays (live); team, spawn and
   moves are built and waiting for a live test. Reverse-engineering notes are in `../RE-Work/gci/NOTES.md`.
+
+## A game's own pace
+
+`games/<game>/brain.json` is that game's tuning for the brain (GCI: quick, see `BotBrain/docs/CHANGING-BEHAVIOUR.md`). A separate
+BotBrain.Host needs it as `--tuning <file>`; the bridge's own brain takes the same option, and `tools/offline-match.sh` passes it.

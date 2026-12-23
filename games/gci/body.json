@@ -1,0 +1,4929 @@
+{
+ "source": "RE-Work/gci/tools/bodytables.py from the 1.06 title update (database_anim/anim.anmtree, Anim.gamedb) and Siren.gamedb",
+ "what": "lower / upper: [animation, animation-tree node id] for what other players see (CLIENT_NonLocal), by posture and state; lower walk, run and sprint by direction (F, FR, R, BR, B, BL, L, FL). weapon_anim: each arsenal index's animation set (upper key). accuracy, by arsenal index: cone = the hip cone's [least, most] degrees, aimed = what aiming multiplies them by, and the bloom each stance goes to (0..1 of the way from least to most) and how fast a second [data; that the console's bloom works so is a guess from the names].",
+ "lower": {
+  "stand": {
+   "walk": {
+    "F": [
+     "mpWalk_F",
+     345
+    ],
+    "FR": [
+     "mpWalk_FR",
+     331
+    ],
+    "R": [
+     "mpWalk_R",
+     341
+    ],
+    "BR": [
+     "mpWalk_BR",
+     347
+    ],
+    "B": [
+     "mpWalk_B",
+     337
+    ],
+    "BL": [
+     "mpWalk_BL",
+     339
+    ],
+    "L": [
+     "mpWalk_L",
+     349
+    ],
+    "FL": [
+     "mpWalk_FL",
+     325
+    ]
+   },
+   "run": {
+    "F": [
+     "mpRun_F_Fast",
+     275
+    ],
+    "FR": [
+     "mpRun_FR",
+     255
+    ],
+    "R": [
+     "mpRun_R",
+     267
+    ],
+    "BR": [
+     "mpRun_BR",
+     279
+    ],
+    "B": [
+     "mpRun_B",
+     263
+    ],
+    "BL": [
+     "mpRun_BL",
+     265
+    ],
+    "L": [
+     "mpRun_L",
+     283
+    ],
+    "FL": [
+     "mpRun_FL",
+     245
+    ]
+   },
+   "sprint": {
+    "F": [
+     "mpSprint_Full",
+     199
+    ],
+    "FR": [
+     "mpSprint_FR",
+     193
+    ],
+    "R": [
+     "mpSprint_FR",
+     197
+    ],
+    "L": [
+     "mpSprint_FL",
+     205
+    ],
+    "FL": [
+     "mpSprint_FL",
+     189
+    ]
+   },
+   "idle": [
+    "mpIdle",
+    505
+   ],
+   "jump": [
+    "mpJump",
+    100
+   ],
+   "fall": [
+    "mpFall",
+    102
+   ]
+  },
+  "crouch": {
+   "walk": {
+    "F": [
+     "mpCrouch_F",
+     84
+    ],
+    "FR": [
+     "mpCrouch_FR",
+     70
+    ],
+    "R": [
+     "mpCrouch_R",
+     80
+    ],
+    "BR": [
+     "mpCrouch_BR",
+     86
+    ],
+    "B": [
+     "mpCrouch_B",
+     76
+    ],
+    "BL": [
+     "mpCrouch_BL",
+     78
+    ],
+    "L": [
+     "mpCrouch_L",
+     88
+    ],
+    "FL": [
+     "mpCrouch_FL",
+     66
+    ]
+   },
+   "idle": [
+    "mpCrouch_Idle",
+    367
+   ]
+  }
+ },
+ "upper": {
+  "WEAP_AssaultRifle": {
+   "stand": {
+    "aim": [
+     "mpAim_AssaultRifle",
+     2618
+    ],
+    "aim_run": [
+     "mpAimRun_AssaultRifle",
+     1018
+    ],
+    "sprint": [
+     "mpSprint_AssaultRifle",
+     1002
+    ],
+    "sight": [
+     "mpAimSite_AssaultRifle",
+     2626
+    ],
+    "fire": [
+     "mpFire_AssaultRifle",
+     358
+    ],
+    "fire_run": [
+     "mpFire_AssaultRifle",
+     354
+    ],
+    "fire_sight": [
+     "mpFireSite_AssaultRifle",
+     334
+    ],
+    "reload": [
+     "mpReload_AssaultRifle",
+     1102
+    ],
+    "select": [
+     "mpSelect_AssaultRifle",
+     1576
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_AssaultRifle",
+     2620
+    ],
+    "aim_run": [
+     "mpAimRun_AssaultRifle",
+     1020
+    ],
+    "sprint": [
+     "mpSprint_AssaultRifle",
+     1004
+    ],
+    "sight": [
+     "mpAimSite_AssaultRifle",
+     2628
+    ],
+    "fire": [
+     "mpFire_AssaultRifle",
+     360
+    ],
+    "fire_run": [
+     "mpFire_AssaultRifle",
+     356
+    ],
+    "fire_sight": [
+     "mpFireSite_AssaultRifle",
+     336
+    ],
+    "reload": [
+     "mpReload_AssaultRifle",
+     1103
+    ],
+    "select": [
+     "mpSelect_AssaultRifle",
+     1578
+    ]
+   }
+  },
+  "WEAP_AssaultRifleExt": {
+   "stand": {
+    "aim": [
+     "mpAim_AssaultRifle",
+     2619
+    ],
+    "aim_run": [
+     "mpAimRun_AssaultRifle",
+     1019
+    ],
+    "sprint": [
+     "mpSprint_AssaultRifle",
+     1003
+    ],
+    "sight": [
+     "mpAimSite_AssaultRifle",
+     2627
+    ],
+    "fire": [
+     "mpFire_AssaultRifle",
+     359
+    ],
+    "fire_run": [
+     "mpFire_AssaultRifle",
+     355
+    ],
+    "fire_sight": [
+     "mpFireSite_AssaultRifle",
+     335
+    ],
+    "reload": [
+     "mpReload_AssaultRifleExt",
+     1104
+    ],
+    "select": [
+     "mpSelect_AssaultRifle",
+     1577
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_AssaultRifle",
+     2621
+    ],
+    "aim_run": [
+     "mpAimRun_AssaultRifle",
+     1021
+    ],
+    "sprint": [
+     "mpSprint_AssaultRifle",
+     1005
+    ],
+    "sight": [
+     "mpAimSite_AssaultRifle",
+     2629
+    ],
+    "fire": [
+     "mpFire_AssaultRifle",
+     361
+    ],
+    "fire_run": [
+     "mpFire_AssaultRifle",
+     357
+    ],
+    "fire_sight": [
+     "mpFireSite_AssaultRifle",
+     337
+    ],
+    "reload": [
+     "mpReload_AssaultRifleExt",
+     1105
+    ],
+    "select": [
+     "mpSelect_AssaultRifle",
+     1579
+    ]
+   }
+  },
+  "WEAP_BBGun": {
+   "stand": {
+    "aim": [
+     "mpAim_BBGun",
+     3080
+    ],
+    "aim_run": [
+     "mpAimRun_BBGun",
+     562
+    ],
+    "sprint": [
+     "mpSprint_BBGun",
+     546
+    ],
+    "sight": [
+     "mpAimSite_BBGun",
+     3088
+    ],
+    "fire": [
+     "mpFire_BBGun",
+     310
+    ],
+    "fire_run": [
+     "mpFire_BBGun",
+     306
+    ],
+    "fire_sight": [
+     "mpFireSite_BBGun",
+     262
+    ],
+    "reload": [
+     "mpReload_BBGun",
+     1892
+    ],
+    "select": [
+     "mpSelect_BBGun",
+     2718
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_BBGun",
+     3082
+    ],
+    "aim_run": [
+     "mpAimRun_BBGun",
+     564
+    ],
+    "sprint": [
+     "mpSprint_BBGun",
+     548
+    ],
+    "sight": [
+     "mpAimSite_BBGun",
+     3090
+    ],
+    "fire": [
+     "mpFire_BBGun",
+     312
+    ],
+    "fire_run": [
+     "mpFire_BBGun",
+     308
+    ],
+    "fire_sight": [
+     "mpFireSite_BBGun",
+     264
+    ],
+    "reload": [
+     "mpReload_BBGun",
+     1893
+    ],
+    "select": [
+     "mpSelect_BBGun",
+     2720
+    ]
+   }
+  },
+  "WEAP_BBGunExt": {
+   "stand": {
+    "aim": [
+     "mpAim_BBGun",
+     3081
+    ],
+    "aim_run": [
+     "mpAimRun_BBGun",
+     563
+    ],
+    "sprint": [
+     "mpSprint_BBGun",
+     547
+    ],
+    "sight": [
+     "mpAimSite_BBGun",
+     3089
+    ],
+    "fire": [
+     "mpFire_BBGun",
+     311
+    ],
+    "fire_run": [
+     "mpFire_BBGun",
+     307
+    ],
+    "fire_sight": [
+     "mpFireSite_BBGun",
+     263
+    ],
+    "reload": [
+     "mpReload_BBGunExt",
+     1894
+    ],
+    "select": [
+     "mpSelect_BBGun",
+     2719
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_BBGun",
+     3083
+    ],
+    "aim_run": [
+     "mpAimRun_BBGun",
+     565
+    ],
+    "sprint": [
+     "mpSprint_BBGun",
+     549
+    ],
+    "sight": [
+     "mpAimSite_BBGun",
+     3091
+    ],
+    "fire": [
+     "mpFire_BBGun",
+     313
+    ],
+    "fire_run": [
+     "mpFire_BBGun",
+     309
+    ],
+    "fire_sight": [
+     "mpFireSite_BBGun",
+     265
+    ],
+    "reload": [
+     "mpReload_BBGunExt",
+     1895
+    ],
+    "select": [
+     "mpSelect_BBGun",
+     2721
+    ]
+   }
+  },
+  "WEAP_Bazooka": {
+   "stand": {
+    "aim": [
+     "mpAim_PVC",
+     1342
+    ],
+    "aim_run": [
+     "mpAimRun_PVC",
+     600
+    ],
+    "sprint": [
+     "mpSprint_PVC",
+     592
+    ],
+    "sight": [
+     "mpAimSite_PVC",
+     1346
+    ],
+    "fire": [
+     "mpFire_PVC",
+     3042
+    ],
+    "fire_run": [
+     "mpFire_PVC",
+     3040
+    ],
+    "fire_sight": [
+     "mpFireSite_PVC",
+     3022
+    ],
+    "select": [
+     "mpSelect_PVC",
+     392
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_PVC",
+     1343
+    ],
+    "aim_run": [
+     "mpAimRun_PVC",
+     601
+    ],
+    "sprint": [
+     "mpSprint_PVC",
+     593
+    ],
+    "sight": [
+     "mpAimSite_PVC",
+     1347
+    ],
+    "fire": [
+     "mpFire_PVC",
+     3043
+    ],
+    "fire_run": [
+     "mpFire_PVC",
+     3041
+    ],
+    "fire_sight": [
+     "mpFireSite_PVC",
+     3023
+    ],
+    "select": [
+     "mpSelect_PVC",
+     393
+    ]
+   }
+  },
+  "WEAP_Bomb": {
+   "stand": {
+    "aim": [
+     "mpAim_Bomb",
+     1510
+    ],
+    "aim_run": [
+     "mpAimRun_Bomb",
+     1798
+    ],
+    "sprint": [
+     "mpSprint_Bomb",
+     1806
+    ],
+    "fire": [
+     "mpFire_Bomb",
+     1314
+    ],
+    "fire_run": [
+     "mpFire_Bomb",
+     1314
+    ],
+    "select": [
+     "mpSelect_Bomb",
+     1874
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Bomb",
+     1511
+    ],
+    "aim_run": [
+     "mpAimRun_Bomb",
+     1799
+    ],
+    "sprint": [
+     "mpSprint_Bomb",
+     1807
+    ],
+    "fire": [
+     "mpFire_Bomb",
+     1315
+    ],
+    "fire_run": [
+     "mpFire_Bomb",
+     1315
+    ],
+    "select": [
+     "mpSelect_Bomb",
+     1875
+    ]
+   }
+  },
+  "WEAP_ElectricGun": {
+   "stand": {
+    "aim": [
+     "mpAim_Electric",
+     852
+    ],
+    "aim_run": [
+     "mpAimRun_Electric",
+     1662
+    ],
+    "sprint": [
+     "mpSprint_Electric",
+     1654
+    ],
+    "sight": [
+     "mpAimSite_Electric",
+     856
+    ],
+    "fire": [
+     "mpFire_Electric",
+     916
+    ],
+    "fire_run": [
+     "mpFire_Electric",
+     914
+    ],
+    "fire_sight": [
+     "mpFireSite_Electric",
+     904
+    ],
+    "reload": [
+     "mpReload_Electric",
+     1310
+    ],
+    "select": [
+     "mpSelect_Electric",
+     1734
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Electric",
+     853
+    ],
+    "aim_run": [
+     "mpAimRun_Electric",
+     1663
+    ],
+    "sprint": [
+     "mpSprint_Electric",
+     1655
+    ],
+    "sight": [
+     "mpAimSite_Electric",
+     857
+    ],
+    "fire": [
+     "mpFire_Electric",
+     917
+    ],
+    "fire_run": [
+     "mpFire_Electric",
+     915
+    ],
+    "fire_sight": [
+     "mpFireSite_Electric",
+     905
+    ],
+    "reload": [
+     "mpReload_Electric",
+     1311
+    ],
+    "select": [
+     "mpSelect_Electric",
+     1735
+    ]
+   }
+  },
+  "WEAP_EnemyVision": {
+   "stand": {
+    "aim": [
+     "mpAim_Vision",
+     3286
+    ],
+    "aim_run": [
+     "mpAimRun_Vision",
+     1948
+    ],
+    "sprint": [
+     "mpSprint_Vision",
+     1944
+    ],
+    "sight": [
+     "mpAim_Vision",
+     3290
+    ],
+    "fire": [
+     "mpFire_Vision",
+     2314
+    ],
+    "fire_run": [
+     "mpFire_Vision",
+     2314
+    ],
+    "select": [
+     "mpSelect_Vision",
+     1402
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Vision",
+     3287
+    ],
+    "aim_run": [
+     "mpAimRun_Vision",
+     1949
+    ],
+    "sprint": [
+     "mpSprint_Vision",
+     1945
+    ],
+    "sight": [
+     "mpAim_Vision",
+     3291
+    ],
+    "fire": [
+     "mpFire_Vision",
+     2315
+    ],
+    "fire_run": [
+     "mpFire_Vision",
+     2315
+    ],
+    "select": [
+     "mpSelect_Vision",
+     1403
+    ]
+   }
+  },
+  "WEAP_FreezeGun": {
+   "stand": {
+    "aim": [
+     "mpAim_Freeze",
+     1288
+    ],
+    "aim_run": [
+     "mpAimRun_Freeze",
+     1756
+    ],
+    "sprint": [
+     "mpSprint_Freeze",
+     1740
+    ],
+    "sight": [
+     "mpAimSite_Freeze",
+     1300
+    ],
+    "fire": [
+     "mpFire_Freeze",
+     3168
+    ],
+    "fire_run": [
+     "mpFire_Freeze",
+     3164
+    ],
+    "fire_sight": [
+     "mpFireSite_Freeze",
+     3132
+    ],
+    "reload": [
+     "mpReload_Freeze",
+     1790
+    ],
+    "select": [
+     "mpSelect_Freeze",
+     2474
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Freeze",
+     1290
+    ],
+    "aim_run": [
+     "mpAimRun_Freeze",
+     1758
+    ],
+    "sprint": [
+     "mpSprint_Freeze",
+     1742
+    ],
+    "sight": [
+     "mpAimSite_Freeze",
+     1302
+    ],
+    "fire": [
+     "mpFire_Freeze",
+     3170
+    ],
+    "fire_run": [
+     "mpFire_Freeze",
+     3166
+    ],
+    "fire_sight": [
+     "mpFireSite_Freeze",
+     3134
+    ],
+    "reload": [
+     "mpReload_Freeze",
+     1791
+    ],
+    "select": [
+     "mpSelect_Freeze",
+     2476
+    ]
+   }
+  },
+  "WEAP_FreezeGunExt": {
+   "stand": {
+    "aim": [
+     "mpAim_Freeze",
+     1289
+    ],
+    "aim_run": [
+     "mpAimRun_Freeze",
+     1757
+    ],
+    "sprint": [
+     "mpSprint_Freeze",
+     1741
+    ],
+    "sight": [
+     "mpAimSite_Freeze",
+     1301
+    ],
+    "fire": [
+     "mpFire_Freeze",
+     3169
+    ],
+    "fire_run": [
+     "mpFire_Freeze",
+     3165
+    ],
+    "fire_sight": [
+     "mpFireSite_Freeze",
+     3133
+    ],
+    "reload": [
+     "mpReload_FreezeExt",
+     1792
+    ],
+    "select": [
+     "mpSelect_Freeze",
+     2475
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Freeze",
+     1291
+    ],
+    "aim_run": [
+     "mpAimRun_Freeze",
+     1759
+    ],
+    "sprint": [
+     "mpSprint_Freeze",
+     1743
+    ],
+    "sight": [
+     "mpAimSite_Freeze",
+     1303
+    ],
+    "fire": [
+     "mpFire_Freeze",
+     3171
+    ],
+    "fire_run": [
+     "mpFire_Freeze",
+     3167
+    ],
+    "fire_sight": [
+     "mpFireSite_Freeze",
+     3135
+    ],
+    "reload": [
+     "mpReload_FreezeExt",
+     1793
+    ],
+    "select": [
+     "mpSelect_Freeze",
+     2477
+    ]
+   }
+  },
+  "WEAP_Glock": {
+   "stand": {
+    "aim": [
+     "mpAim_Glock",
+     462
+    ],
+    "aim_run": [
+     "mpAimRun_Glock",
+     2130
+    ],
+    "sprint": [
+     "mpSprint_Glock",
+     2114
+    ],
+    "sight": [
+     "mpAimSite_Glock",
+     470
+    ],
+    "fire": [
+     "mpFire_Glock",
+     1444
+    ],
+    "fire_run": [
+     "mpFire_Glock",
+     1440
+    ],
+    "fire_sight": [
+     "mpFireSite_Glock",
+     1420
+    ],
+    "reload": [
+     "mpReload_Glock",
+     2532
+    ],
+    "select": [
+     "mpSelect_Glock",
+     50
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Glock",
+     464
+    ],
+    "aim_run": [
+     "mpAimRun_Glock",
+     2132
+    ],
+    "sprint": [
+     "mpSprint_Glock",
+     2116
+    ],
+    "sight": [
+     "mpAimSite_Glock",
+     472
+    ],
+    "fire": [
+     "mpFire_Glock",
+     1446
+    ],
+    "fire_run": [
+     "mpFire_Glock",
+     1442
+    ],
+    "fire_sight": [
+     "mpFireSite_Glock",
+     1422
+    ],
+    "reload": [
+     "mpReload_Glock",
+     2533
+    ],
+    "select": [
+     "mpSelect_Glock",
+     52
+    ]
+   }
+  },
+  "WEAP_GlockExt": {
+   "stand": {
+    "aim": [
+     "mpAim_Glock",
+     463
+    ],
+    "aim_run": [
+     "mpAimRun_Glock",
+     2131
+    ],
+    "sprint": [
+     "mpSprint_Glock",
+     2115
+    ],
+    "sight": [
+     "mpAimSite_Glock",
+     471
+    ],
+    "fire": [
+     "mpFire_Glock",
+     1445
+    ],
+    "fire_run": [
+     "mpFire_Glock",
+     1441
+    ],
+    "fire_sight": [
+     "mpFireSite_Glock",
+     1421
+    ],
+    "reload": [
+     "mpReload_GlockExt",
+     2534
+    ],
+    "select": [
+     "mpSelect_Glock",
+     51
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Glock",
+     465
+    ],
+    "aim_run": [
+     "mpAimRun_Glock",
+     2133
+    ],
+    "sprint": [
+     "mpSprint_Glock",
+     2117
+    ],
+    "sight": [
+     "mpAimSite_Glock",
+     473
+    ],
+    "fire": [
+     "mpFire_Glock",
+     1447
+    ],
+    "fire_run": [
+     "mpFire_Glock",
+     1443
+    ],
+    "fire_sight": [
+     "mpFireSite_Glock",
+     1423
+    ],
+    "reload": [
+     "mpReload_GlockExt",
+     2535
+    ],
+    "select": [
+     "mpSelect_Glock",
+     53
+    ]
+   }
+  },
+  "WEAP_Grapple": {
+   "stand": {
+    "aim": [
+     "mpAim_Grapple",
+     828
+    ],
+    "aim_run": [
+     "mpAim_Grapple",
+     880
+    ],
+    "fire": [
+     "mpFire_Grapple",
+     3450
+    ],
+    "fire_run": [
+     "mpFire_Grapple",
+     3450
+    ],
+    "reload": [
+     "mpReload_Grapple",
+     1232
+    ],
+    "select": [
+     "mpSelect_Grapple",
+     1702
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Grapple",
+     829
+    ],
+    "aim_run": [
+     "mpAim_Grapple",
+     881
+    ],
+    "fire": [
+     "mpFire_Grapple",
+     3451
+    ],
+    "fire_run": [
+     "mpFire_Grapple",
+     3451
+    ],
+    "reload": [
+     "mpReload_Grapple",
+     1233
+    ],
+    "select": [
+     "mpSelect_Grapple",
+     1703
+    ]
+   }
+  },
+  "WEAP_HMG": {
+   "stand": {
+    "aim": [
+     "mpAim_HMG",
+     2050
+    ],
+    "aim_run": [
+     "mpAimRun_HMG",
+     2754
+    ],
+    "sprint": [
+     "mpSprint_HMG",
+     2738
+    ],
+    "sight": [
+     "mpAimSite_HMG",
+     2058
+    ],
+    "fire": [
+     "mpFire_HMG",
+     658
+    ],
+    "fire_run": [
+     "mpFire_HMG",
+     654
+    ],
+    "fire_sight": [
+     "mpFireSite_HMG",
+     618
+    ],
+    "reload": [
+     "mpReload_HMG",
+     1138
+    ],
+    "select": [
+     "mpSelect_HMG",
+     1616
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_HMG",
+     2052
+    ],
+    "aim_run": [
+     "mpAimRun_HMG",
+     2756
+    ],
+    "sprint": [
+     "mpSprint_HMG",
+     2740
+    ],
+    "sight": [
+     "mpAimSite_HMG",
+     2060
+    ],
+    "fire": [
+     "mpFire_HMG",
+     660
+    ],
+    "fire_run": [
+     "mpFire_HMG",
+     656
+    ],
+    "fire_sight": [
+     "mpFireSite_HMG",
+     620
+    ],
+    "reload": [
+     "mpReload_HMG",
+     1139
+    ],
+    "select": [
+     "mpSelect_HMG",
+     1618
+    ]
+   }
+  },
+  "WEAP_HMGExt": {
+   "stand": {
+    "aim": [
+     "mpAim_HMG",
+     2051
+    ],
+    "aim_run": [
+     "mpAimRun_HMG",
+     2755
+    ],
+    "sprint": [
+     "mpSprint_HMG",
+     2739
+    ],
+    "sight": [
+     "mpAimSite_HMG",
+     2059
+    ],
+    "fire": [
+     "mpFire_HMG",
+     659
+    ],
+    "fire_run": [
+     "mpFire_HMG",
+     655
+    ],
+    "fire_sight": [
+     "mpFireSite_HMG",
+     619
+    ],
+    "reload": [
+     "mpReload_HMGExt",
+     1140
+    ],
+    "select": [
+     "mpSelect_HMG",
+     1617
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_HMG",
+     2053
+    ],
+    "aim_run": [
+     "mpAimRun_HMG",
+     2757
+    ],
+    "sprint": [
+     "mpSprint_HMG",
+     2741
+    ],
+    "sight": [
+     "mpAimSite_HMG",
+     2061
+    ],
+    "fire": [
+     "mpFire_HMG",
+     661
+    ],
+    "fire_run": [
+     "mpFire_HMG",
+     657
+    ],
+    "fire_sight": [
+     "mpFireSite_HMG",
+     621
+    ],
+    "reload": [
+     "mpReload_HMGExt",
+     1141
+    ],
+    "select": [
+     "mpSelect_HMG",
+     1619
+    ]
+   }
+  },
+  "WEAP_HealingTool": {
+   "stand": {
+    "aim": [
+     "mpAim_Megaphone",
+     672
+    ],
+    "aim_run": [
+     "mpAimRun_Megaphone",
+     2692
+    ],
+    "sprint": [
+     "mpSprint_Megaphone",
+     2684
+    ],
+    "fire": [
+     "mpFire_Megaphone",
+     1526
+    ],
+    "fire_run": [
+     "mpFire_Megaphone",
+     1526
+    ],
+    "reload": [
+     "mpReload",
+     220
+    ],
+    "select": [
+     "mpSelect_Megaphone",
+     832
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Megaphone",
+     673
+    ],
+    "aim_run": [
+     "mpAimRun_Megaphone",
+     2693
+    ],
+    "sprint": [
+     "mpSprint_Megaphone",
+     2685
+    ],
+    "fire": [
+     "mpFire_Megaphone",
+     1527
+    ],
+    "fire_run": [
+     "mpFire_Megaphone",
+     1527
+    ],
+    "reload": [
+     "mpReload",
+     221
+    ],
+    "select": [
+     "mpSelect_Megaphone",
+     833
+    ]
+   }
+  },
+  "WEAP_HuntingBow": {
+   "stand": {
+    "aim": [
+     "mpAim_Bow",
+     3376
+    ],
+    "aim_run": [
+     "mpAimRun_Bow",
+     1490
+    ],
+    "sprint": [
+     "mpSprint_Bow",
+     1482
+    ],
+    "sight": [
+     "mpAimSite_Bow",
+     3386
+    ],
+    "fire": [
+     "mpFire_Bow",
+     1174
+    ],
+    "fire_run": [
+     "mpFire_Bow",
+     1172
+    ],
+    "fire_sight": [
+     "mpFire_Bow",
+     1154
+    ],
+    "reload": [
+     "mpReload_Bow",
+     2272
+    ],
+    "select": [
+     "mpSelect_Bow",
+     3182
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Bow",
+     3377
+    ],
+    "aim_run": [
+     "mpAimRun_Bow",
+     1491
+    ],
+    "sprint": [
+     "mpSprint_Bow",
+     1483
+    ],
+    "sight": [
+     "mpAimSite_Bow",
+     3387
+    ],
+    "fire": [
+     "mpFire_Bow",
+     1175
+    ],
+    "fire_run": [
+     "mpFire_Bow",
+     1173
+    ],
+    "fire_sight": [
+     "mpFire_Bow",
+     1155
+    ],
+    "reload": [
+     "mpReload_Bow",
+     2273
+    ],
+    "select": [
+     "mpSelect_Bow",
+     3183
+    ]
+   }
+  },
+  "WEAP_InvisoGadget": {
+   "stand": {
+    "aim": [
+     "mpAim_SMGCompact",
+     64
+    ],
+    "aim_run": [
+     "mpAimRun_SMGCompact",
+     412
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     408
+    ],
+    "sight": [
+     "mpAim_SMGCompact",
+     68
+    ],
+    "fire": [
+     "mpFire",
+     2264
+    ],
+    "fire_run": [
+     "mpFireRun",
+     2262
+    ],
+    "reload": [
+     "mpReload",
+     2480
+    ],
+    "select": [
+     "mpSelect_Invisible",
+     40
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SMGCompact",
+     65
+    ],
+    "aim_run": [
+     "mpAimRun_SMGCompact",
+     413
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     409
+    ],
+    "sight": [
+     "mpAim_SMGCompact",
+     69
+    ],
+    "fire": [
+     "mpFire",
+     2265
+    ],
+    "fire_run": [
+     "mpFireRun",
+     2263
+    ],
+    "reload": [
+     "mpReload",
+     2481
+    ],
+    "select": [
+     "mpSelect_Invisible",
+     41
+    ]
+   }
+  },
+  "WEAP_Katana": {
+   "stand": {
+    "aim": [
+     "mpAim_Katana",
+     156
+    ],
+    "aim_run": [
+     "mpAimRun_Katana",
+     1858
+    ],
+    "sprint": [
+     "mpSprint_Katana",
+     1850
+    ],
+    "sight": [
+     "mpAimSite_Katana",
+     160
+    ],
+    "fire": [
+     "mpFire_Katana",
+     2812
+    ],
+    "fire_run": [
+     "mpFire_Katana",
+     2809
+    ],
+    "fire_sight": [
+     "mpFireSite",
+     2794
+    ],
+    "reload": [
+     "mpReload_SMGCompact",
+     2302
+    ],
+    "select": [
+     "mpSelect_Katana",
+     3330
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Katana",
+     157
+    ],
+    "aim_run": [
+     "mpAimRun_Katana",
+     1859
+    ],
+    "sprint": [
+     "mpSprint_Katana",
+     1851
+    ],
+    "sight": [
+     "mpAimSite_Katana",
+     161
+    ],
+    "fire": [
+     "mpFire2_Katana",
+     2813
+    ],
+    "fire_run": [
+     "mpFire_Katana",
+     2810
+    ],
+    "fire_sight": [
+     "mpFireSite",
+     2795
+    ],
+    "reload": [
+     "mpReload_SMGCompact",
+     2303
+    ],
+    "select": [
+     "mpSelect_Katana",
+     3331
+    ]
+   }
+  },
+  "WEAP_Panic": {
+   "stand": {
+    "aim": [
+     "mpPanic_Idle",
+     1694
+    ],
+    "aim_run": [
+     "mpPanic",
+     2244
+    ],
+    "sight": [
+     "mpAimSite",
+     1698
+    ],
+    "fire": [
+     "mpPanic_Melee",
+     2552
+    ],
+    "fire_run": [
+     "mpPanic_Melee",
+     2550
+    ],
+    "fire_sight": [
+     "mpPanic_Melee",
+     2540
+    ],
+    "reload": [
+     "mpReload",
+     424
+    ],
+    "select": [
+     "mpSelect",
+     1126
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpPanic_Idle",
+     1695
+    ],
+    "aim_run": [
+     "mpPanic",
+     2245
+    ],
+    "sight": [
+     "mpAimSite",
+     1699
+    ],
+    "fire": [
+     "mpPanic_Melee",
+     2553
+    ],
+    "fire_run": [
+     "mpPanic_Melee",
+     2551
+    ],
+    "fire_sight": [
+     "mpPanic_Melee",
+     2541
+    ],
+    "reload": [
+     "mpReload",
+     425
+    ],
+    "select": [
+     "mpSelect",
+     1127
+    ]
+   }
+  },
+  "WEAP_Pirate": {
+   "stand": {
+    "aim": [
+     "mpAim_BoardingParty",
+     244
+    ],
+    "aim_run": [
+     "mpAimRun_BoardingParty",
+     1830
+    ],
+    "sprint": [
+     "mpSprint_BoardingParty",
+     1822
+    ],
+    "sight": [
+     "mpAimSite_BoardingParty",
+     248
+    ],
+    "fire": [
+     "mpFire_BoardingParty",
+     932
+    ],
+    "fire_run": [
+     "mpFire_BoardingParty",
+     930
+    ],
+    "fire_sight": [
+     "mpFireSite_BoardingParty",
+     920
+    ],
+    "reload": [
+     "mpReload_BoardingParty",
+     1242
+    ],
+    "select": [
+     "mpSelect_BoardingParty",
+     1730
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_BoardingParty",
+     245
+    ],
+    "aim_run": [
+     "mpAimRun_BoardingParty",
+     1831
+    ],
+    "sprint": [
+     "mpSprint_BoardingParty",
+     1823
+    ],
+    "sight": [
+     "mpAimSite_BoardingParty",
+     249
+    ],
+    "fire": [
+     "mpFire_BoardingParty",
+     933
+    ],
+    "fire_run": [
+     "mpFire_BoardingParty",
+     931
+    ],
+    "fire_sight": [
+     "mpFireSite_BoardingParty",
+     921
+    ],
+    "reload": [
+     "mpReload_BoardingParty",
+     1243
+    ],
+    "select": [
+     "mpSelect_BoardingParty",
+     1731
+    ]
+   }
+  },
+  "WEAP_RifleBurst": {
+   "stand": {
+    "aim": [
+     "mpAim_RifleBurst",
+     2410
+    ],
+    "aim_run": [
+     "mpAimRun_RifleBurst",
+     698
+    ],
+    "sprint": [
+     "mpSprint_RifleBurst",
+     682
+    ],
+    "sight": [
+     "mpAimSite_RifleBurst",
+     2418
+    ],
+    "fire": [
+     "mpFire_RifleBurst",
+     502
+    ],
+    "fire_run": [
+     "mpFire_RifleBurst",
+     498
+    ],
+    "fire_sight": [
+     "mpFireSite_RifleBurst",
+     478
+    ],
+    "reload": [
+     "mpReload_RifleBurst",
+     508
+    ],
+    "select": [
+     "mpSelect_RifleBurst",
+     1132
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_RifleBurst",
+     2412
+    ],
+    "aim_run": [
+     "mpAimRun_RifleBurst",
+     700
+    ],
+    "sprint": [
+     "mpSprint_RifleBurst",
+     684
+    ],
+    "sight": [
+     "mpAimSite_RifleBurst",
+     2420
+    ],
+    "fire": [
+     "mpFire_RifleBurst",
+     504
+    ],
+    "fire_run": [
+     "mpFire_RifleBurst",
+     500
+    ],
+    "fire_sight": [
+     "mpFireSite_RifleBurst",
+     480
+    ],
+    "reload": [
+     "mpReload_RifleBurst",
+     509
+    ],
+    "select": [
+     "mpSelect_RifleBurst",
+     1134
+    ]
+   }
+  },
+  "WEAP_RifleBurstExt": {
+   "stand": {
+    "aim": [
+     "mpAim_RifleBurst",
+     2411
+    ],
+    "aim_run": [
+     "mpAimRun_RifleBurst",
+     699
+    ],
+    "sprint": [
+     "mpSprint_RifleBurst",
+     683
+    ],
+    "sight": [
+     "mpAimSite_RifleBurst",
+     2419
+    ],
+    "fire": [
+     "mpFire_RifleBurst",
+     503
+    ],
+    "fire_run": [
+     "mpFire_RifleBurst",
+     499
+    ],
+    "fire_sight": [
+     "mpFireSite_RifleBurst",
+     479
+    ],
+    "reload": [
+     "mpReload_RifleBurstExt",
+     510
+    ],
+    "select": [
+     "mpSelect_RifleBurst",
+     1133
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_RifleBurst",
+     2413
+    ],
+    "aim_run": [
+     "mpAimRun_RifleBurst",
+     701
+    ],
+    "sprint": [
+     "mpSprint_RifleBurst",
+     685
+    ],
+    "sight": [
+     "mpAimSite_RifleBurst",
+     2421
+    ],
+    "fire": [
+     "mpFire_RifleBurst",
+     505
+    ],
+    "fire_run": [
+     "mpFire_RifleBurst",
+     501
+    ],
+    "fire_sight": [
+     "mpFireSite_RifleBurst",
+     481
+    ],
+    "reload": [
+     "mpReload_RifleBurstExt",
+     511
+    ],
+    "select": [
+     "mpSelect_RifleBurst",
+     1135
+    ]
+   }
+  },
+  "WEAP_SMG": {
+   "stand": {
+    "aim": [
+     "mpAim_SMG",
+     1994
+    ],
+    "aim_run": [
+     "mpAimRun_SMG",
+     970
+    ],
+    "sprint": [
+     "mpSprint_SMG",
+     954
+    ],
+    "sight": [
+     "mpAimSite_SMG",
+     2002
+    ],
+    "fire": [
+     "mpFire_SMG",
+     1926
+    ],
+    "fire_run": [
+     "mpFire_SMG",
+     1922
+    ],
+    "fire_sight": [
+     "mpFireSite_SMG",
+     1902
+    ],
+    "reload": [
+     "mpReload_SMG",
+     800
+    ],
+    "select": [
+     "mpSelect_SMG",
+     1320
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SMG",
+     1996
+    ],
+    "aim_run": [
+     "mpAimRun_SMG",
+     972
+    ],
+    "sprint": [
+     "mpSprint_SMG",
+     956
+    ],
+    "sight": [
+     "mpAimSite_SMG",
+     2004
+    ],
+    "fire": [
+     "mpFire_SMG",
+     1928
+    ],
+    "fire_run": [
+     "mpFire_SMG",
+     1924
+    ],
+    "fire_sight": [
+     "mpFireSite_SMG",
+     1904
+    ],
+    "reload": [
+     "mpReload_SMG",
+     801
+    ],
+    "select": [
+     "mpSelect_SMG",
+     1322
+    ]
+   }
+  },
+  "WEAP_SMGCompact": {
+   "stand": {
+    "aim": [
+     "mpAim_SMGCompact",
+     2210
+    ],
+    "aim_run": [
+     "mpAimRun_SMGCompact",
+     1066
+    ],
+    "sprint": [
+     "mpSprint_SMGCompact",
+     1050
+    ],
+    "sight": [
+     "mpAimSite_SMGCompact",
+     2218
+    ],
+    "fire": [
+     "mpFire_SMGCompact",
+     3324
+    ],
+    "fire_run": [
+     "mpFire_SMGCompact",
+     3320
+    ],
+    "fire_sight": [
+     "mpFireSite_SMGCompact",
+     3300
+    ],
+    "reload": [
+     "mpReload_SMGCompact",
+     2724
+    ],
+    "select": [
+     "mpSelect_SMGCompact",
+     194
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SMGCompact",
+     2212
+    ],
+    "aim_run": [
+     "mpAimRun_SMGCompact",
+     1068
+    ],
+    "sprint": [
+     "mpSprint_SMGCompact",
+     1052
+    ],
+    "sight": [
+     "mpAimSite_SMGCompact",
+     2220
+    ],
+    "fire": [
+     "mpFire_SMGCompact",
+     3326
+    ],
+    "fire_run": [
+     "mpFire_SMGCompact",
+     3322
+    ],
+    "fire_sight": [
+     "mpFireSite_SMGCompact",
+     3302
+    ],
+    "reload": [
+     "mpReload_SMGCompact",
+     2725
+    ],
+    "select": [
+     "mpSelect_SMGCompact",
+     196
+    ]
+   }
+  },
+  "WEAP_SMGCompactExt": {
+   "stand": {
+    "aim": [
+     "mpAim_SMGCompact",
+     2211
+    ],
+    "aim_run": [
+     "mpAimRun_SMGCompact",
+     1067
+    ],
+    "sprint": [
+     "mpSprint_SMGCompact",
+     1051
+    ],
+    "sight": [
+     "mpAimSite_SMGCompact",
+     2219
+    ],
+    "fire": [
+     "mpFire_SMGCompact",
+     3325
+    ],
+    "fire_run": [
+     "mpFire_SMGCompact",
+     3321
+    ],
+    "fire_sight": [
+     "mpFireSite_SMGCompact",
+     3301
+    ],
+    "reload": [
+     "mpReload_SMGCompactExt",
+     2726
+    ],
+    "select": [
+     "mpSelect_SMGCompact",
+     195
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SMGCompact",
+     2213
+    ],
+    "aim_run": [
+     "mpAimRun_SMGCompact",
+     1069
+    ],
+    "sprint": [
+     "mpSprint_SMGCompact",
+     1053
+    ],
+    "sight": [
+     "mpAimSite_SMGCompact",
+     2221
+    ],
+    "fire": [
+     "mpFire_SMGCompact",
+     3327
+    ],
+    "fire_run": [
+     "mpFire_SMGCompact",
+     3323
+    ],
+    "fire_sight": [
+     "mpFireSite_SMGCompact",
+     3303
+    ],
+    "reload": [
+     "mpReload_SMGCompactExt",
+     2727
+    ],
+    "select": [
+     "mpSelect_SMGCompact",
+     197
+    ]
+   }
+  },
+  "WEAP_SMGExt": {
+   "stand": {
+    "aim": [
+     "mpAim_SMG",
+     1995
+    ],
+    "aim_run": [
+     "mpAimRun_SMG",
+     971
+    ],
+    "sprint": [
+     "mpSprint_SMG",
+     955
+    ],
+    "sight": [
+     "mpAimSite_SMG",
+     2003
+    ],
+    "fire": [
+     "mpFire_SMG",
+     1927
+    ],
+    "fire_run": [
+     "mpFire_SMG",
+     1923
+    ],
+    "fire_sight": [
+     "mpFireSite_SMG",
+     1903
+    ],
+    "reload": [
+     "mpReload_SMGExt",
+     802
+    ],
+    "select": [
+     "mpSelect_SMG",
+     1321
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SMG",
+     1997
+    ],
+    "aim_run": [
+     "mpAimRun_SMG",
+     973
+    ],
+    "sprint": [
+     "mpSprint_SMG",
+     957
+    ],
+    "sight": [
+     "mpAimSite_SMG",
+     2005
+    ],
+    "fire": [
+     "mpFire_SMG",
+     1929
+    ],
+    "fire_run": [
+     "mpFire_SMG",
+     1925
+    ],
+    "fire_sight": [
+     "mpFireSite_SMG",
+     1905
+    ],
+    "reload": [
+     "mpReload_SMGExt",
+     803
+    ],
+    "select": [
+     "mpSelect_SMG",
+     1323
+    ]
+   }
+  },
+  "WEAP_ShotgunAuto": {
+   "stand": {
+    "aim": [
+     "mpAim_Shotgun",
+     2098
+    ],
+    "aim_run": [
+     "mpAimRun_Shotgun",
+     2650
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2634
+    ],
+    "sight": [
+     "mpAimSite_Shotgun",
+     2106
+    ],
+    "fire": [
+     "mpFire_Shotgun",
+     1568
+    ],
+    "fire_run": [
+     "mpFire_Shotgun",
+     1564
+    ],
+    "fire_sight": [
+     "mpFireSite_Shotgun",
+     1544
+    ],
+    "reload": [
+     "mpReload_Shotgun",
+     324
+    ],
+    "select": [
+     "mpSelect_Shotgun",
+     942
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Shotgun",
+     2100
+    ],
+    "aim_run": [
+     "mpAimRun_Shotgun",
+     2652
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2636
+    ],
+    "sight": [
+     "mpAimSite_Shotgun",
+     2108
+    ],
+    "fire": [
+     "mpFire_Shotgun",
+     1570
+    ],
+    "fire_run": [
+     "mpFire_Shotgun",
+     1566
+    ],
+    "fire_sight": [
+     "mpFireSite_Shotgun",
+     1546
+    ],
+    "reload": [
+     "mpReload_Shotgun",
+     325
+    ],
+    "select": [
+     "mpSelect_Shotgun",
+     944
+    ]
+   }
+  },
+  "WEAP_ShotgunAutoExt": {
+   "stand": {
+    "aim": [
+     "mpAim_Shotgun",
+     2099
+    ],
+    "aim_run": [
+     "mpAimRun_Shotgun",
+     2651
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2635
+    ],
+    "sight": [
+     "mpAimSite_Shotgun",
+     2107
+    ],
+    "fire": [
+     "mpFire_Shotgun",
+     1569
+    ],
+    "fire_run": [
+     "mpFire_Shotgun",
+     1565
+    ],
+    "fire_sight": [
+     "mpFireSite_Shotgun",
+     1545
+    ],
+    "reload": [
+     "mpReload_ShotgunExt",
+     326
+    ],
+    "select": [
+     "mpSelect_Shotgun",
+     943
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Shotgun",
+     2101
+    ],
+    "aim_run": [
+     "mpAimRun_Shotgun",
+     2653
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2637
+    ],
+    "sight": [
+     "mpAimSite_Shotgun",
+     2109
+    ],
+    "fire": [
+     "mpFire_Shotgun",
+     1571
+    ],
+    "fire_run": [
+     "mpFire_Shotgun",
+     1567
+    ],
+    "fire_sight": [
+     "mpFireSite_Shotgun",
+     1547
+    ],
+    "reload": [
+     "mpReload_ShotgunExt",
+     327
+    ],
+    "select": [
+     "mpSelect_Shotgun",
+     945
+    ]
+   }
+  },
+  "WEAP_ShotgunPump": {
+   "stand": {
+    "aim": [
+     "mpAim_ShotgunPump",
+     762
+    ],
+    "aim_run": [
+     "mpAimRun_ShotgunPump",
+     2442
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2426
+    ],
+    "sight": [
+     "mpAimSite_ShotgunPump",
+     770
+    ],
+    "fire": [
+     "mpFire_ShotgunPump",
+     3016
+    ],
+    "fire_run": [
+     "mpFire_ShotgunPump",
+     3012
+    ],
+    "fire_sight": [
+     "mpFireSite_ShotgunPump",
+     2992
+    ],
+    "reload": [
+     "mpReload_ShotgunPump",
+     400
+    ],
+    "select": [
+     "mpSelect_ShotgunPump",
+     1112
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_ShotgunPump",
+     764
+    ],
+    "aim_run": [
+     "mpAimRun_ShotgunPump",
+     2444
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2428
+    ],
+    "sight": [
+     "mpAimSite_ShotgunPump",
+     772
+    ],
+    "fire": [
+     "mpFire_ShotgunPump",
+     3018
+    ],
+    "fire_run": [
+     "mpFire_ShotgunPump",
+     3014
+    ],
+    "fire_sight": [
+     "mpFireSite_ShotgunPump",
+     2994
+    ],
+    "reload": [
+     "mpReload_ShotgunPump",
+     401
+    ],
+    "select": [
+     "mpSelect_ShotgunPump",
+     1114
+    ]
+   }
+  },
+  "WEAP_ShotgunPumpExt": {
+   "stand": {
+    "aim": [
+     "mpAim_ShotgunPump",
+     763
+    ],
+    "aim_run": [
+     "mpAimRun_ShotgunPump",
+     2443
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2427
+    ],
+    "sight": [
+     "mpAimSite_ShotgunPump",
+     771
+    ],
+    "fire": [
+     "mpFire_ShotgunPump",
+     3017
+    ],
+    "fire_run": [
+     "mpFire_ShotgunPump",
+     3013
+    ],
+    "fire_sight": [
+     "mpFireSite_ShotgunPump",
+     2993
+    ],
+    "reload": [
+     "mpReload_ShotgunPumpExt",
+     402
+    ],
+    "select": [
+     "mpSelect_ShotgunPump",
+     1113
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_ShotgunPump",
+     765
+    ],
+    "aim_run": [
+     "mpAimRun_ShotgunPump",
+     2445
+    ],
+    "sprint": [
+     "mpSprint_Full",
+     2429
+    ],
+    "sight": [
+     "mpAimSite_ShotgunPump",
+     773
+    ],
+    "fire": [
+     "mpFire_ShotgunPump",
+     3019
+    ],
+    "fire_run": [
+     "mpFire_ShotgunPump",
+     3015
+    ],
+    "fire_sight": [
+     "mpFireSite_ShotgunPump",
+     2995
+    ],
+    "reload": [
+     "mpReload_ShotgunPumpExt",
+     403
+    ],
+    "select": [
+     "mpSelect_ShotgunPump",
+     1115
+    ]
+   }
+  },
+  "WEAP_SlingShot": {
+   "stand": {
+    "aim": [
+     "mpAim_Sling",
+     1218
+    ],
+    "aim_run": [
+     "mpAimRun_Sling",
+     3102
+    ],
+    "sprint": [
+     "mpSprint_Sling",
+     3094
+    ],
+    "sight": [
+     "mpAim_Sling",
+     1226
+    ],
+    "fire": [
+     "mpFire_Sling",
+     1604
+    ],
+    "fire_run": [
+     "mpFire_Sling",
+     1602
+    ],
+    "fire_sight": [
+     "mpFire_Sling",
+     1582
+    ],
+    "reload": [
+     "mpReload",
+     3174
+    ],
+    "select": [
+     "mpSelect_Sling",
+     376
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Sling",
+     1219
+    ],
+    "aim_run": [
+     "mpAimRun_Sling",
+     3103
+    ],
+    "sprint": [
+     "mpSprint_Sling",
+     3095
+    ],
+    "sight": [
+     "mpAim_Sling",
+     1227
+    ],
+    "fire": [
+     "mpFire_Sling",
+     1605
+    ],
+    "fire_run": [
+     "mpFire_Sling",
+     1603
+    ],
+    "fire_sight": [
+     "mpFire_Sling",
+     1583
+    ],
+    "reload": [
+     "mpReload",
+     3175
+    ],
+    "select": [
+     "mpSelect_Sling",
+     377
+    ]
+   }
+  },
+  "WEAP_SniperAntique": {
+   "stand": {
+    "aim": [
+     "mpAim_Sniper_atq",
+     2360
+    ],
+    "aim_run": [
+     "mpAimRun_Sniper_atq",
+     84
+    ],
+    "sight": [
+     "mpAimSite_Sniper_atq",
+     2364
+    ],
+    "fire": [
+     "mpFire_Sniper_atq",
+     1462
+    ],
+    "fire_run": [
+     "mpFire_Sniper_atq",
+     1460
+    ],
+    "fire_sight": [
+     "mpFireSite_Sniper_atq",
+     1450
+    ],
+    "reload": [
+     "mpReload_Sniper_atq",
+     2224
+    ],
+    "select": [
+     "mpSelect_Sniper_atq",
+     3122
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_Sniper_atq",
+     2361
+    ],
+    "aim_run": [
+     "mpAimRun_Sniper_atq",
+     85
+    ],
+    "sight": [
+     "mpAimSite_Sniper_atq",
+     2365
+    ],
+    "fire": [
+     "mpFire_Sniper_atq",
+     1463
+    ],
+    "fire_run": [
+     "mpFire_Sniper_atq",
+     1461
+    ],
+    "fire_sight": [
+     "mpFireSite_Sniper_atq",
+     1451
+    ],
+    "reload": [
+     "mpReload_Sniper_atq",
+     2225
+    ],
+    "select": [
+     "mpSelect_Sniper_atq",
+     3123
+    ]
+   }
+  },
+  "WEAP_SniperSemiAuto": {
+   "stand": {
+    "aim": [
+     "mpAim_SniperSemi",
+     2518
+    ],
+    "aim_run": [
+     "mpAimRun_SniperSemi",
+     3248
+    ],
+    "sprint": [
+     "mpSprint_SniperSemi",
+     3232
+    ],
+    "sight": [
+     "mpAimSite_SniperSemi",
+     2526
+    ],
+    "fire": [
+     "mpFire_SniperSemi",
+     1648
+    ],
+    "fire_run": [
+     "mpFire_SniperSemi",
+     1644
+    ],
+    "fire_sight": [
+     "mpFireSite_SniperSemi",
+     1624
+    ],
+    "reload": [
+     "mpReload_SniperSemi",
+     868
+    ],
+    "select": [
+     "mpSelect_SniperSemi",
+     1412
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SniperSemi",
+     2520
+    ],
+    "aim_run": [
+     "mpAimRun_SniperSemi",
+     3250
+    ],
+    "sprint": [
+     "mpSprint_SniperSemi",
+     3234
+    ],
+    "sight": [
+     "mpAimSite_SniperSemi",
+     2528
+    ],
+    "fire": [
+     "mpFire_SniperSemi",
+     1650
+    ],
+    "fire_run": [
+     "mpFire_SniperSemi",
+     1646
+    ],
+    "fire_sight": [
+     "mpFireSite_SniperSemi",
+     1626
+    ],
+    "reload": [
+     "mpReload_SniperSemi",
+     869
+    ],
+    "select": [
+     "mpSelect_SniperSemi",
+     1414
+    ]
+   }
+  },
+  "WEAP_SniperSemiAutoExt": {
+   "stand": {
+    "aim": [
+     "mpAim_SniperSemi",
+     2519
+    ],
+    "aim_run": [
+     "mpAimRun_SniperSemi",
+     3249
+    ],
+    "sprint": [
+     "mpSprint_SniperSemi",
+     3233
+    ],
+    "sight": [
+     "mpAimSite_SniperSemi",
+     2527
+    ],
+    "fire": [
+     "mpFire_SniperSemi",
+     1649
+    ],
+    "fire_run": [
+     "mpFire_SniperSemi",
+     1645
+    ],
+    "fire_sight": [
+     "mpFireSite_SniperSemi",
+     1625
+    ],
+    "reload": [
+     "mpReload_SniperSemiExt",
+     870
+    ],
+    "select": [
+     "mpSelect_SniperSemi",
+     1413
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SniperSemi",
+     2521
+    ],
+    "aim_run": [
+     "mpAimRun_SniperSemi",
+     3251
+    ],
+    "sprint": [
+     "mpSprint_SniperSemi",
+     3235
+    ],
+    "sight": [
+     "mpAimSite_SniperSemi",
+     2529
+    ],
+    "fire": [
+     "mpFire_SniperSemi",
+     1651
+    ],
+    "fire_run": [
+     "mpFire_SniperSemi",
+     1647
+    ],
+    "fire_sight": [
+     "mpFireSite_SniperSemi",
+     1627
+    ],
+    "reload": [
+     "mpReload_SniperSemiExt",
+     871
+    ],
+    "select": [
+     "mpSelect_SniperSemi",
+     1415
+    ]
+   }
+  },
+  "WEAP_SportRifle": {
+   "stand": {
+    "aim": [
+     "mpAim_SportRifle",
+     3428
+    ],
+    "aim_run": [
+     "mpAimRun_SportRifle",
+     1368
+    ],
+    "sight": [
+     "mpAimSite_SportRifle",
+     3436
+    ],
+    "fire": [
+     "mpFire_SportRifle",
+     134
+    ],
+    "fire_run": [
+     "mpFire_SportRifle",
+     130
+    ],
+    "fire_sight": [
+     "mpFireSite_SportRifle",
+     110
+    ],
+    "reload": [
+     "mpReload_SportRifle",
+     1882
+    ],
+    "select": [
+     "mpSelect_SportRifle",
+     2710
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SportRifle",
+     3430
+    ],
+    "aim_run": [
+     "mpAimRun_SportRifle",
+     1370
+    ],
+    "sight": [
+     "mpAimSite_SportRifle",
+     3438
+    ],
+    "fire": [
+     "mpFire_SportRifle",
+     136
+    ],
+    "fire_run": [
+     "mpFire_SportRifle",
+     132
+    ],
+    "fire_sight": [
+     "mpFireSite_SportRifle",
+     112
+    ],
+    "reload": [
+     "mpReload_SportRifle",
+     1883
+    ],
+    "select": [
+     "mpSelect_SportRifle",
+     2712
+    ]
+   }
+  },
+  "WEAP_SportRifleExt": {
+   "stand": {
+    "aim": [
+     "mpAim_SportRifle",
+     3429
+    ],
+    "aim_run": [
+     "mpAimRun_SportRifle",
+     1369
+    ],
+    "sight": [
+     "mpAimSite_SportRifle",
+     3437
+    ],
+    "fire": [
+     "mpFire_SportRifle",
+     135
+    ],
+    "fire_run": [
+     "mpFire_SportRifle",
+     131
+    ],
+    "fire_sight": [
+     "mpFireSite_SportRifle",
+     111
+    ],
+    "reload": [
+     "mpReload_SportRifleExt",
+     1884
+    ],
+    "select": [
+     "mpSelect_SportRifle",
+     2711
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpAim_SportRifle",
+     3431
+    ],
+    "aim_run": [
+     "mpAimRun_SportRifle",
+     1371
+    ],
+    "sight": [
+     "mpAimSite_SportRifle",
+     3439
+    ],
+    "fire": [
+     "mpFire_SportRifle",
+     137
+    ],
+    "fire_run": [
+     "mpFire_SportRifle",
+     133
+    ],
+    "fire_sight": [
+     "mpFireSite_SportRifle",
+     113
+    ],
+    "reload": [
+     "mpReload_SportRifleExt",
+     1885
+    ],
+    "select": [
+     "mpSelect_SportRifle",
+     2713
+    ]
+   }
+  },
+  "WEAP_Springboots": {
+   "stand": {
+    "aim": [
+     "mpSpringBoot_Upper",
+     2298
+    ],
+    "aim_run": [
+     "mpSpringBoot_Upper",
+     2298
+    ],
+    "sprint": [
+     "mpSpringBoot_Upper",
+     208
+    ]
+   },
+   "crouch": {
+    "aim": [
+     "mpSpringBoot_Upper",
+     2299
+    ],
+    "aim_run": [
+     "mpSpringBoot_Upper",
+     2299
+    ],
+    "sprint": [
+     "mpSpringBoot_Upper",
+     209
+    ]
+   }
+  }
+ },
+ "weapon_anim": [
+  null,
+  "WEAP_HMG",
+  "WEAP_SniperAntique",
+  "WEAP_HealingTool",
+  "WEAP_SMG",
+  "WEAP_SportRifle",
+  "WEAP_ElectricGun",
+  null,
+  "WEAP_Gadget",
+  "WEAP_Glock",
+  null,
+  "WEAP_Pirate",
+  "WEAP_SniperSemiAuto",
+  "WEAP_AssaultRifle",
+  "WEAP_BBGunExt",
+  "WEAP_HuntingBow",
+  "WEAP_ShotgunPump",
+  "WEAP_ShotgunPump",
+  null,
+  "WEAP_BBGun",
+  "WEAP_SMGExt",
+  "WEAP_Pirate",
+  "WEAP_AssaultRifle",
+  "WEAP_Gadget",
+  "WEAP_FreezeGunExt",
+  "WEAP_SniperSemiAuto",
+  "WEAP_Glock",
+  "WEAP_RifleBurst",
+  "WEAP_DefensePoint",
+  "WEAP_SMG",
+  null,
+  "WEAP_Glock",
+  "WEAP_SportRifle",
+  "WEAP_RifleBurst",
+  "WEAP_SniperAntique",
+  "WEAP_ShotgunAuto",
+  "WEAP_Melee",
+  "WEAP_SMGCompactExt",
+  "WEAP_Gadget",
+  "WEAP_GlockExt",
+  "WEAP_SMGCompact",
+  "WEAP_SMGCompact",
+  "WEAP_AssaultRifle",
+  "WEAP_Bomb",
+  "WEAP_DefensePoint",
+  "WEAP_HuntingBow",
+  "WEAP_HMGExt",
+  "WEAP_Panic",
+  "WEAP_BBGun",
+  "WEAP_SportRifle",
+  "WEAP_SlingShot",
+  null,
+  "WEAP_SniperSemiAuto",
+  "WEAP_ShotgunAuto",
+  "WEAP_RifleBurst",
+  "WEAP_RifleBurstExt",
+  "WEAP_Glock",
+  "WEAP_HMG",
+  "WEAP_SlingShot",
+  "WEAP_ShotgunPump",
+  "WEAP_SMGCompact",
+  "WEAP_RifleBurst",
+  "WEAP_BBGun",
+  "WEAP_Gadget",
+  "WEAP_ShotgunAuto",
+  "WEAP_ElectricGun",
+  "WEAP_Bomb",
+  "WEAP_HMG",
+  "WEAP_SMGCompact",
+  "WEAP_SniperAntique",
+  "WEAP_Glock",
+  "WEAP_Glock",
+  "WEAP_AssaultRifleExt",
+  "WEAP_BBGun",
+  "WEAP_HMG",
+  "WEAP_InvisoGadget",
+  "WEAP_BBGun",
+  "WEAP_SMG",
+  "WEAP_ShotgunAutoExt",
+  "WEAP_Bazooka",
+  "WEAP_FreezeGun",
+  "WEAP_SMG",
+  "WEAP_HuntingBow",
+  "WEAP_EnemyVision",
+  "WEAP_DefensePoint",
+  "WEAP_SMG",
+  "WEAP_ShotgunAuto",
+  "WEAP_BBGun",
+  "WEAP_Defuser",
+  "WEAP_FreezeGun",
+  "WEAP_Bazooka",
+  null,
+  "WEAP_SportRifle",
+  "WEAP_Glock",
+  "WEAP_SportRifle",
+  "WEAP_SMGCompact",
+  "WEAP_RifleBurst",
+  "WEAP_SMGCompact",
+  "WEAP_Glide",
+  "WEAP_Glock",
+  "WEAP_SniperAntique",
+  "WEAP_AssaultRifle",
+  "WEAP_Gadget",
+  "WEAP_Panic",
+  "WEAP_SMG",
+  "WEAP_ShotgunPump",
+  "WEAP_RifleBurst",
+  "WEAP_RifleBurst",
+  "WEAP_SMG",
+  "WEAP_HMG",
+  "WEAP_Glock",
+  "WEAP_AssaultRifle",
+  null,
+  "WEAP_Glide",
+  "WEAP_ShotgunAuto",
+  "WEAP_HMG",
+  null,
+  "WEAP_Springboots",
+  "WEAP_SniperSemiAuto",
+  "WEAP_SportRifle",
+  "WEAP_Katana",
+  "WEAP_AssaultRifle",
+  "WEAP_SniperSemiAuto",
+  "WEAP_SniperSemiAutoExt",
+  "WEAP_Grapple",
+  "WEAP_SportRifleExt",
+  "WEAP_SportRifle",
+  "WEAP_Gadget",
+  "WEAP_ShotgunPump",
+  "WEAP_HMG",
+  "WEAP_AssaultRifle",
+  "WEAP_ShotgunPumpExt",
+  "WEAP_SniperAntique",
+  "WEAP_SMGCompact"
+ ],
+ "accuracy": [
+  null,
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.0,
+    7.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    30.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    0.0,
+    6.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.25,
+    4.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    4.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    4.0,
+    5.0
+   ],
+   "aimed": [
+    0.6,
+    0.6
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  null,
+  {
+   "cone": [
+    1.25,
+    4.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    0.0,
+    6.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.0,
+    3.5
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    6.0,
+    7.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  null,
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    3.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    0.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.4,
+   "air": 0.5,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    1.25,
+    4.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  null,
+  {
+   "cone": [
+    0.0,
+    6.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    6.0,
+    7.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.1,
+    0.4
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  {
+   "cone": [
+    3.5,
+    4.5
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.7,
+    3.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.5,
+    2.5
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    6.0,
+    7.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  null,
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.0,
+    7.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.25,
+    4.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.5,
+    3.5
+   ],
+   "aimed": [
+    0.15,
+    0.4
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.4,
+   "air": 0.5,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.25,
+    4.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    6.0,
+    7.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  null,
+  {
+   "cone": [
+    1.0,
+    2.5
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    0.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.4,
+   "air": 0.5,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.4,
+   "air": 0.5,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    4.5,
+    5.5
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    1.25,
+    4.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  null,
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    3.5
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.0,
+    7.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    4.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.7,
+    6.0
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    5.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.5,
+    7.0
+   ],
+   "aimed": [
+    0.05,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.1,
+    0.2
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    6.0,
+    7.0
+   ],
+   "aimed": [
+    0.6,
+    0.6
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.15,
+    0.4
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  null,
+  null,
+  {
+   "cone": [
+    0.0,
+    6.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  null,
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    0.0,
+    6.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.0,
+    6.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.0,
+    0.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.0,
+   "walk": 0.0,
+   "run": 0.0,
+   "air": 0.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 1.0,
+   "down_per_s": 1.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    0.5,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.1,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.0,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  null,
+  {
+   "cone": [
+    4.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    1.25,
+    7.0
+   ],
+   "aimed": [
+    0.25,
+    0.6
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 0.6,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    1.0,
+    2.5
+   ],
+   "aimed": [
+    0.15,
+    0.3
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  },
+  {
+   "cone": [
+    4.0,
+    5.0
+   ],
+   "aimed": [
+    1.0,
+    1.0
+   ],
+   "still": 0.2,
+   "walk": 0.3,
+   "run": 0.5,
+   "air": 0.7,
+   "crouch_still": 0.1,
+   "crouch_walk": 0.3,
+   "up_per_s": 0.0,
+   "down_per_s": 0.0
+  },
+  {
+   "cone": [
+    0.0,
+    7.0
+   ],
+   "aimed": [
+    0.0,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 6.0
+  },
+  {
+   "cone": [
+    1.0,
+    6.0
+   ],
+   "aimed": [
+    0.25,
+    0.5
+   ],
+   "still": 0.0,
+   "walk": 0.5,
+   "run": 1.0,
+   "air": 1.0,
+   "crouch_still": 0.0,
+   "crouch_walk": 0.4,
+   "up_per_s": 2.0,
+   "down_per_s": 4.0
+  }
+ ]
+}

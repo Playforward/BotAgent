@@ -10,7 +10,9 @@ namespace BotAgent.Bridge;
 /// </summary>
 public sealed class SeatMessage
 {
-    private const byte OpBits = 1, OpData = 2, OpWrite = 3, OpAnim = 4, OpValue = 5, OpStruct = 6, OpField = 7, OpText = 8, OpSet = 9;
+    private const byte OpBits = 1, OpData = 2, OpWrite = 3, OpAnim = 4, OpValue = 5, OpStruct = 6, OpField = 7, OpText = 8, OpSet = 9, OpMove = 10;
+    /// <summary>Flags of <see cref="Move"/> (runtime/agent.h MOVE_*).</summary>
+    public const byte MoveAirborne = 1, MoveGroundBit = 2, MoveCrouched = 4, MovePlace = 8;
     /// <summary>Most bytes one set operation writes (runtime/agent.h MSG_SET_MAX).</summary>
     public const int SetMax = 64;
     /// <summary>Source bit 15: the seat's own client data rather than the host player's.</summary>
@@ -70,6 +72,21 @@ public sealed class SeatMessage
         for (int i = 0; i < values.Length; i++)
             BinaryPrimitives.WriteSingleBigEndian(b[(4 * i)..], values[i]);
         return Data(b, values.Length * 32);
+    }
+
+    /// <summary>
+    /// Position and velocity (raw, 96 bits each) as the agent's host-physics mover resolves them (runtime/mover.c,
+    /// added 2026-12-17): from where the host has the seat's body, by <paramref name="velocity"/> (game units/s) over
+    /// <paramref name="dt"/> s, against the host's own physics world. Without a mover in the agent (or no world yet) it
+    /// writes <paramref name="fallback"/> and the velocity as given, like two <see cref="Floats"/>. With
+    /// <see cref="MoveGroundBit"/> it then writes one bit: on the ground.
+    /// </summary>
+    public SeatMessage Move(System.Numerics.Vector3 fallback, System.Numerics.Vector3 velocity, float dt, byte flags)
+    {
+        Head(OpMove, flags, 0);
+        foreach (float v in (ReadOnlySpan<float>)[fallback.X, fallback.Y, fallback.Z, velocity.X, velocity.Y, velocity.Z, dt])
+            Word(BitConverter.SingleToUInt32Bits(v));
+        return this;
     }
 
     /// <summary>One of the engine writer's own methods (game.json "messages" writer_methods index) on up to four floats.</summary>

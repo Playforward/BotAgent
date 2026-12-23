@@ -130,6 +130,32 @@
           "0x102f"
         ],
         "what": "[static guess, to confirm live with RE-Work/gci/tools/movebits.py] crouched: the player update's (message 100) bit B after the velocity, stored here by the host's reader 0x87ab00 (which on a change tells every client with message 0xe7 and swaps the player's two physics shapes). The game has a crouch (Siren.gamedb Profile/Commands/Duck on Circle in every PS3 binding; challenge Chal_Misc_CrouchKillsSequence on AnimPropPosture POS_Crouch). The bridge reports people as crouched from it only while bridge \"crouch\" \"enabled\" is true (added 2026-12-15)."
+      },
+      {
+        "name": "fired_at",
+        "type": "f64",
+        "path": [
+          "0x9a0"
+        ],
+        "what": "[static 2026-12-17, to confirm live] Game time (double, seconds [guess: unit]) of the player's last loud shot: the start time of a stopwatch timer at player +0x9a0 (+8 duration, +0x10 pause time, +0x18 paused, +0x19 on; its clock is the timer at +0x9c0). The host's fire path for a player, CWeapon::Fire 0x932a24 (from the shot handler 0x853c78 for messages 133/205/206), calls 0x6fbab0(player) after every shot that spent ammo unless one of the weapon's four records at weapon +0x60..+0x6c rules it out [guess: a silencer]; 0x6fbab0, when 0xe3a278 allows it [unknown: a game-mode or host check], sets a flag on the player's object (vtable +0x174/+0x224) [guess: shown on the radar] and restarts this timer with a duration from a game setting (+0x6bc of 0xe415dc()'s block). So a value later than the one read before = the player fired (every shot by a person is a client message the host runs, so this is the human's own fire, not a guess from ammo). Kept last in the record: the bridge still decodes an agent built before it (the field then reads absent)."
+      },
+      {
+        "name": "client_pos",
+        "type": "f32",
+        "count": 3,
+        "path": [
+          "0x1078"
+        ],
+        "what": "[static] Where the player's last update put it (host 0x87adf0; seats PLAYER_CLIENT_POS). For a bot: the mover's own position; the object (pos) trails it by some frames."
+      },
+      {
+        "name": "view_rot",
+        "type": "f32",
+        "count": 4,
+        "path": [
+          "0x10d0"
+        ],
+        "what": "[static, to confirm live] The view rotation, pitch included (seats PLAYER_VIEW_ROT2); rot is the object's, yaw only, so a person's pitch always read 0. The bridge uses it only while it is a unit quaternion that faces about where the body does."
       }
     ]
   },
@@ -284,6 +310,30 @@
         "value": "0xfe0",
         "what": "CPlayerObj: HCLIENT (SetClient 0x85f908 stores it; GetTeamID reads it)."
       },
+      "PLAYER_SPECTATING": {
+        "value": "0x13a0",
+        "what": "CPlayerObj spectator mode (u32, 0 none): set and compared by 0x8800e8, which hides the body when it goes from 0 and keeps its object flags at +0x1398."
+      },
+      "PLAYER_HIDE": {
+        "value": "0xd8",
+        "what": "CPlayerObj vtable offset of 0x7009f8(player, hide): 0 sets object flags 0x10011 (visible, solid) and shows its attachments, as coming alive (0x87d480 state 1, at 0x87d854) does."
+      },
+      "COMMON_PTR": {
+        "value": "0x01aa871c",
+        "what": "CLTCommonServer holder (vtable 0x17fd408)."
+      },
+      "COMMON_GET_FLAGS": {
+        "value": "0x10",
+        "what": "GetObjectFlags(this, obj, type, &flags) vtable offset, 0x1fe2dc; type 0 = the object's own flags."
+      },
+      "FLAG_VISIBLE": {
+        "value": "0x1",
+        "what": "Object flag: drawn (0x84a2dc hides the attachments of a body without it)."
+      },
+      "BODY_LOOK_EVERY": {
+        "value": "10",
+        "what": "Frames between looks at whether a living bot is drawn (it is shown when hidden at two running)."
+      },
       "PLAYER_STATE": {
         "value": "0x1320",
         "what": "CPlayerObj: state byte (1 alive, 5 spectator)."
@@ -291,6 +341,18 @@
       "PLAYER_ALIVE": {
         "value": "1",
         "what": "Player state value: alive."
+      },
+      "PLAYER_DYING": {
+        "value": "3",
+        "what": "ePlayerState: PS_DYING (normally lasts 1 frame before 4->2->spectator 5)."
+      },
+      "PLAYER_SPECTATOR": {
+        "value": "5",
+        "what": "ePlayerState: spectator / waiting to respawn."
+      },
+      "HUMAN_DYING_TIMEOUT": {
+        "value": "150",
+        "what": "Frames (~5 s at 30 Hz) a human CPlayerObj may stay in PS_DYING before the agent triggers respawn recovery."
       },
       "PLAYER_GET_TEAM": {
         "value": "0x154",
@@ -376,6 +438,10 @@
         "value": "0x4",
         "what": "CPlayerObj: object handle (player methods pass this+4 to CLTServer calls)."
       },
+      "OBJECT_POS": {
+        "value": "0x14",
+        "what": "Engine object: position x, y, z (f32). The world readout's \"pos\" (player +0x4, +0x14) [measured 2026-12-07]; seat_position reads it for the mover."
+      },
       "PLAYER_CLIENT_POS": {
         "value": "0x1078",
         "what": "CPlayerObj: last client position x, y, z; the position update 0x87adf0 stores it (and the spectator exit in 0x8800e8)."
@@ -449,7 +515,13 @@
       "custom_slots_what": "Bots' own loadouts (2026-12-15): the brain builds this many from the catalog (Manifest.LoadoutRules), spawns with its preferred one and may switch at a death (CHOICE loadout). [guess] GCI's own count of custom loadouts is not read yet; only the primary is chosen: each primary pack configuration in weapons.json that the profile has a gun for is a catalog item, and the rest of the grid stays the host's (secondary swapped with the host's primary if the two would match).",
       "what": "Arming bots with their loadout's primary. The host's GameClientData: ServerConnectionMgr *(0x1acb200), its +0xf8 = GameClientData by client id (the host is client 0, live 2026-12-07). The grid of the requested loadout (+0xa8, the one player_info copies) is at loadout +0x270 +0x50 = GameClientData +0x368: 5 slots x 3 bytes (slot s: bytes s, 5+s, 10+s = entry, configuration, skin [guess]; 0xe63c58, 0xe6569c). weapons.json (RE-Work/gci/tools/weapontable.py from Siren.gamedb) turns entry + configuration into the weapon's arsenal index. default_weapon: the weapon the host gives at a respawn (live 2026-12-08: slot 36, Unarmed): bots never copy it and do not shoot or reload with it."
     },
+    "aim": {
+      "enabled": true,
+      "what": "Aiming down the sights (2026-12-22): bots declare the \"aim\" verb, walk at the motor's aiming speed while the brain holds it, show the weapon's sights pose and send \"shot_aimed\". Until then every shot was a hip shot, with the widest cone."
+    },
     "bloom": {
+      "weapon_data": true,
+      "weapon_data_what": "Use each weapon's own bloom (body.json accuracy, from Siren.gamedb Arsenal/WeaponAccuracy) for the stance term; per_shot and shots_max still add the firing streak. false: only the numbers below, for every weapon.",
       "still": 0.0,
       "moving": 0.1,
       "sprinting": 0.2,
@@ -460,15 +532,44 @@
       "recover_per_s": 0.2,
       "what": "The shot's perturb (message 133, 0..1 sent as byte x 255), as a console sends its weapon's current bloom (2026-12-15, owner approved): the host spreads each shot by (perturb x max + min) x r degrees within the weapon's own ShotPerturbBaseAngles (MESSAGES.md 133), so the bridge adds no spread itself. perturb = the stance term (still, moving, sprinting, airborne; crouched added when crouching) + a firing streak that grows per_shot each shot up to shots_max and falls recover_per_s a second, clamped to 0..1 (so a held automatic burst blooms, 8 shots a second x 0.04 = 0.32 against 0.2 a second back, 3 a second (semi-automatic) 0.12, and careful single shots stay tight). Live 2026-12-15 19:20 (25th Floor) the first numbers (moving 0.3, sprinting 0.55, airborne 0.85, per shot 0.1 up to 0.5) cut kills from about 19 a minute (12-11, perturb 0) to about 4: bots lived long, spent their ammo and the match went quiet; these are a third of them. [guess] all numbers, until measured against people's shots (a console's own perturb byte)."
     },
+    "mover": {
+      "enabled": true,
+      "what": "Host physics (2026-12-17): when true, the player update's position goes through the agent's mover (seat message op 10, runtime/mover.c, game.json \"mover\"): the bridge sends the velocity it wants and the tick, and the host's own Havok world decides where the bot ends up (walls, steps, falls, landings). Needs an agent built from this tree. Off until a live match shows the server world has the level in it (NOTES.md 'In-engine host physics for bots'); the agent's counters (STATE mover_moves, mover_fallbacks, mover_rays, mover_hits) tell, by peek."
+    },
+    "hop": {
+      "enabled": true,
+      "what": "The brain may press jump (2026-12-23): a jump of launch kind \"jump\" along the way the bot runs, only onto floor it could have walked to and with headroom for the whole arc (GciAdapter.Hop)."
+    },
+    "gadgets": {
+      "enabled": true,
+      "what": "Each bot's own movement gadget (2026-12-23): SupportEquipment_2 in the loadout grid (weapons.json slots[3]; bytes 3, 8, 13 as the primary's are 0, 5, 10), by the bot's name and share. Before, every bot wore the host's. run and sprint: against the measured Tough body (its MovementRate 30). Rollerskates [data] MovementRate 40, SpringBoots 10: (30 + 40) / 130 more, (30 + 10) / 130 more [guess: rates add]; a skater's sprint is held to 1.15 [guess]. jump_up from JumpHeight [data] +50 and +125 percent: 9 m/s x the root of 1.5 and 2.25. Double-jump and charge are flown as one jump. [to confirm live] that the host puts the gadget on a seat.",
+      "grid_bytes": [3, 8, 13],
+      "kinds": [
+        {"name": "Rollerskates", "entry": 2, "run": 1.31, "sprint": 1.15, "jump_up": 0, "share": 0.35},
+        {"name": "SpringBoots", "entry": 3, "run": 1.08, "sprint": 1.08, "jump_up": 13.5, "share": 0.3},
+        {"name": "DoubleJump", "entry": 4, "run": 1.0, "sprint": 1.0, "jump_up": 11.0, "share": 0.35}
+      ]
+    },
     "crouch": {
       "enabled": false,
       "what": "Crouching (2026-12-15). The game has one (Siren.gamedb: Profile/Commands/Duck on Circle in every PS3 binding). While false (the default), bots send the player update's bit B as 0, GCI declares no crouch verb and people are never reported crouched. Set true only once RE-Work/gci/tools/movebits.py shows bit B (player +0x102f) following a person's crouch live (Rule 8): then bots declare \"crouch\", send bit B while the brain holds it, walk at the profile's crouch speed and play the anims layers' \"crouch\" animations; people's world field \"crouched\" sets their crouched flag for the brain."
+    },
+    "body_check": {
+      "address": "0x0f00f000",
+      "magic": "0x42434b31",
+      "fields": ["looked at", "blend weight not 1 (T-pose)", "death animation still on", "alive as spectator", "alive but hidden", "layer missing", "last body", "last weight", "last flags"],
+      "what": "struct body_check (runtime/agent.h) at BODY_CHECK_OFFSET of the state page: what seat_check_body (seat.c) found wrong with living bots and put right. The bridge logs it every 30 s ('body checks:')."
     },
     "playing": {
       "pointer": "0x019c96c8",
       "offset": "0x50",
       "states": [5, 6, 7],
       "what": "ServerMissionMgr (*0x19c96c8) game state at +0x50; the host honours respawn requests only in 5, 6 and 7 (message 112, OnMessage 0x7dca78), taken as the states a match is played in [static]. Outside them the bridge holds the bots (no messages): live 2026-12-10 the host leaked memory once the match had ended while the bots ran on, and crashed 4 minutes later. Live 2026-12-11 East End: 5 from the start (no warm-up state seen), 7 for the last 6 s of play, 8 from the end-of-match scene on [measured]. Holding the bots in 8 did not stop the host's memory growing there (JOURNAL 2026-12-11)."
+    },
+    "race": {
+      "target": 75,
+      "minutes": 10,
+      "what": "Team deathmatch, the one mode the maps here are of (map_suffix): first to this many kills, or the most when the time is up. [data] Siren.gamedb GameModes/TeamDeathMatch ScoreLimit 75, timelimit 10 (defaults; a private lobby may play to others). Told to the brain as a score_race objective."
     },
     "moves": "messages",
     "moves_what": "How bots move: 'messages' (the player update, relay type 9, games/gci via GciPlayerUpdate) or 'direct' (relay type 8, memory writes in seat.c).",
@@ -610,6 +711,7 @@
           ]
         ]
       },
+      "shot_aimed": {"what": "Message 133 fired down the sights (since 2026-12-22): as \"shot\", but its first bit is set and a u8 follows (host reader 0xef8868: +0x6d aiming, +0x54 = byte / 255). The host (0xefbe4c) then narrows the weapon's cone by its Aiming ShotPerturbAnglesMult, by that share [static; that 255 is \"sights fully up\" is a guess from the lerp].", "ops": [["bits", 133, 8], ["bits", 1, 1], ["bits", 255, 8], ["bits", "{seed}", 8], ["bits", 1, 8], ["bits", "{perturb}", 8], ["value", 1, 32], ["floats", "{eye}"], ["floats", "{aim}"]]},
       "shot": {
         "what": "Client message 133, one weapon shot (console 0xef84a8 when no weapon / target is named; host 0x853c78 reads it with 0xef8868 and fires the player's current weapon, 0x932a24). {seed}, {perturb} (the bloom, bridge \"bloom\"), {time} (seat value 1, the server clock), {eye} (the bot's view position, raw floats) and {aim} (unit direction, raw floats) are filled per shot.",
         "ops": [
@@ -788,6 +890,26 @@
         "value": "0x3c",
         "what": "Current animation index (u16)."
       },
+      "WEIGHT_ONE": {
+        "value": "0x3f800000",
+        "what": "Blend weight 1.0 as f32 bits: what both networked layers have on a standing person and on a bot before its first death (live 2026-12-07)."
+      },
+      "OBJ_BLEND_DIRTY": {
+        "value": "0x144",
+        "what": "Model instance byte SetTrackerWeight sets after a change (0xcc50c)."
+      },
+      "LAYER_LOWER": {
+        "value": "0x16",
+        "what": "Networked tracker of the lower body."
+      },
+      "LAYER_UPPER": {
+        "value": "0x1a",
+        "what": "Networked tracker of the upper body."
+      },
+      "LAYER_MAIN": {
+        "value": "0xff",
+        "what": "The model's main tracker: full-body animations (deaths)."
+      },
       "NAME_MAX": {
         "value": "32",
         "what": "Longest animation name, with its NUL."
@@ -961,6 +1083,33 @@
       }
     ]
   },
+  "mover": {
+    "what": "The host-physics mover (runtime/mover.c, seat message op MSG_OP_MOVE): moves a bot from where the host has it against the host's own Havok world with the engine's ray cast. The agent always carries it; the bridge uses it only with bridge \"mover\" \"enabled\". RE-Work/gci/NOTES.md \"In-engine host physics for bots\" (2026-12-17, static; not run live yet).",
+    "enabled": true,
+    "values": {
+      "WORLD_HOLDER": {"value": "0x19579b0", "what": "[static] Global the engine's server physics sim reads (CLTPhysicsSimServer slot 96, 0x1e8770: lwz -0x7ff8(r30) with r30 = 0x1840a44); zero until the engine sets it."},
+      "WORLD_VCALL": {"value": "0x2c", "what": "[static] Virtual call on that object (0x1e8770: vtable +0x2c) giving the server sim."},
+      "WORLD_FIELD": {"value": "0x1c", "what": "[static] The sim's hkpWorld* (slot 95, 0x1e68d8, checks it is set, then passes it to castRay)."},
+      "CASTRAY": {"value": "0x1899360", "what": "[static] OPD of hkpWorld::castRay(world, input, output) (0x11a45e8; the segment test 0x1e68d8 calls it)."},
+      "FILTER": {"value": "6", "what": "[static] Collision filter info the engine's own segment test uses: 0x1d2a70(0, 6, 0) = 6 (layer 6)."},
+      "OUT_ROOT": {"value": "0x44", "what": "[static] Offset of the root collidable in hkpWorldRayCastOutput (slot 95 clears +0x44 and tests it after the call: hit = non-zero)."},
+      "UP": {"value": "1", "what": "Up axis index (LithTech: y), as bridge \"up_axis\"."},
+      "MAX_STEP_MS": {"value": "100", "what": "[guess] Longest time one step moves a body for, ms, however long its updates stopped."},
+      "MAX_RAYS": {"value": "400", "what": "[guess] Rays per server frame before the mover gives the bridge's fallback (11 bots x 3 updates x ~6 rays fit)."}
+    },
+    "floats": {
+      "SCALE": {"value": 0.01, "what": "[static] Game units to physics units: slot 95 multiplies by the constant at 0x1838a18 = 0.01 (cm to m)."},
+      "GRAVITY": {"value": 1800.0, "what": "[data] cm/s2: Siren.gamedb Server/Player gravity -1800."},
+      "STEP": {"value": 46.0, "what": "Highest step walked up, cm: the maps' own climb (NavMeshBuild Climb 45 cm) and 1 cm, so every step the brain's routes use is walked (36 until 2026-12-22 stopped bots at 40-45 cm ledges). [guess] for the game: it reads StairStepHeight as a level property (server 0x7c9ad0); not read from the maps yet."},
+      "MAX_FALL": {"value": 4000.0, "what": "[guess] Fastest fall, cm/s."},
+      "RADIUS": {"value": 45.0, "what": "[measured 2026-12-22] The owner's own player, on recorded tracks against the levels' collision (RE-Work/gci/tools/playerfit.py): its middle keeps 50 cm from walls, 40-45 at a few corners, never less. 45 lets bots pass what the brain's 25 cm map body plans through a little more often. Before: [guess] Body radius, cm, kept from walls: the brain's map body (25 cm, JOURNAL 2026-12-15), so the mover fits every gap the brain plans through. Siren.gamedb: Character/Models Player CapsuleRadius 22.5; Client/PlayerMovement StandDims half width 50 (the engine object's box). Which one the console's character proxy uses is not found yet."},
+      "HALF": {"value": 100.0, "what": "[measured 2026-12-22] Half height standing, cm (and StandDims y): on six maps' collision the owner's own player stood with its middle exactly 100 cm over the floor (RE-Work/gci/tools/playerfit.py)."},
+      "HALF_CROUCH": {"value": 80.0, "what": "[data] Half height crouched, cm: CrouchDims [50, 80, 50]."},
+      "CLEAR": {"value": 2.0, "what": "[guess] Small gap, cm, kept off floors and walls."},
+      "TINY": {"value": 0.01, "what": "Squared length below which a move is no move (cm2)."},
+      "TELEPORT": {"value": 300.0, "what": "[guess] cm: the body more than this from where the mover last put it was moved by the game (a respawn); the mover starts over standing."}
+    }
+  },
   "log": {
     "what": "Log hooks (runtime/log.c): the engine's log function is compiled out but still called, and the game prints its own errors through a console-gated printer. Each hooked function gets its own calloc block that hands the call's arguments to the agent, which formats them and sends them to the bridge (relay type 10).",
     "level_ptr": "0x01956ed8",
@@ -982,5 +1131,14 @@
         "what": "Game debug print (level, format, ...): formats and prints to the console when a console variable allows. 61 callers, e.g. 'Invalid client movement code received.' from the position handler."
       }
     ]
-  }
+  },
+  "patches": [
+    {
+      "name": "ignore_agora_end_of_match",
+      "address": "0x0090b45c",
+      "original": "0x89290000",
+      "value": "0x39200000",
+      "what": "ServerMissionMgr state 8 update (0x90b410): lbz r9,0(r9) -> li r9,0 so match end does not hang waiting for the dead Agora Hydra upload (0x19ca620), which otherwise leaks 1 MB every 4-5 s until CELL_ENOMEM crash."
+    }
+  ]
 }

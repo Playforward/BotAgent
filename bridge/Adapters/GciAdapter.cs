@@ -36,7 +36,7 @@ public sealed class GciAdapter : IGameAdapter
     public const string PrimaryCategory = "primary";
     /// <summary>The item the brain is told each player holds (the profile's gun with this id paces shots).</summary>
     private const ushort HeldItemId = 1;
-    private const int InfoTries = 3, InfoRetryMs = 5000, EquipAfterMs = 500, EquipEveryMs = 2000;
+    private const int InfoTries = 3, InfoRetryMs = 5000, UnarmedMs = 3000, EquipAfterMs = 500, EquipEveryMs = 2000;
     /// <summary>[guess] The body's radius when it steps on a pad (the map tool's navigation body is 0.25 m).</summary>
     private const float PadRadius = 0.25f;
     /// <summary>[guess] How long a bot stands in a pad's volume with no link its way before that is logged (the brain's
@@ -48,14 +48,15 @@ public sealed class GciAdapter : IGameAdapter
     /// <summary>GCI's per-bot state.</summary>
     private sealed class State
     {
-        /// <summary>The animation state last sent (sent again only when it changes, and after a respawn).</summary>
-        public bool AnimSent, AnimMoving, AnimReloading, AnimAir, AnimRising;
+        /// <summary>Picks its animations and when to send them.</summary>
+        public GciAnimator? Animator;
         /// <summary>Player info (the loadout) sent this many times; when last; the weapon the world last reported.</summary>
         public int InfoSent;
         public long InfoAt;
         public uint Weapon;
         /// <summary>Shooting: when the next shot may go, reloading until.</summary>
-        public long NextShot, ReloadUntil;
+        public double NextShot;
+        public long ReloadUntil;
         public int Shots, Reloads;
         public long EquipAt;
         public int EquipSent;
@@ -70,8 +71,11 @@ public sealed class GciAdapter : IGameAdapter
         public LaunchKind? Flight;
         public long OnPadSince;
         public int Launches, Jumps;
-        /// <summary>Crouched in the animation last sent.</summary>
-        public bool AnimCrouched;
+        /// <summary>The flight is a jump of its own (<see cref="Hop"/>), not a link's; the jump button is down; how many.</summary>
+        public bool Hop, JumpHeld;
+        public int Hops;
+        /// <summary>The movement gadget it spawned with (the loadout last sent before the spawn), or null.</summary>
+        public Gadget? Gadget;
         /// <summary>Own loadout: the brain's loadouts arrived; which one the bot means to spawn with; the grid last sent (player_info_own).</summary>
         public bool StateSent, Planned;
         public int LoadoutIndex = -1;
@@ -85,11 +89,14 @@ public sealed class GciAdapter : IGameAdapter
         public int SecondaryMisses;
         /// <summary>The profile gun the magazine was counted for (a weapon change refills it).</summary>
         public int MagGun;
-        /// <summary>Bloom: the firing streak (0..shots_max) and when it was last brought up to date.</summary>
-        public float Streak;
+        /// <summary>Bloom: the firing streak (0..shots_max), the weapon's own bloom (0..1, body.json), when last brought up to date.</summary>
+        public float Streak, Bloom;
         public long StreakAt;
-        /// <summary>Ammo this life (the player record it was counted for), rounds left by weapon arsenal index; out of ammo logged.</summary>
-        public uint AmmoLife;
+        /// <summary>Since when it has been alive with no weapon, ms (0: it holds one); its own loadout sent again for that, this life.</summary>
+        public long UnarmedSince;
+        public uint LifeId;
+        public int OwnRetries;
+        /// <summary>Ammo this life: rounds left by weapon arsenal index; out of ammo logged.</summary>
         public readonly Dictionary<uint, int> AmmoLeft = [];
         public bool DryLogged;
         /// <summary>Care stations: when the next refill update is due, the station it stands at (-1 none: logged once a visit).</summary>
@@ -180,16 +187,26 @@ public sealed class GciAdapter : IGameAdapter
     private readonly Dictionary<uint, Profile.GunSpec> _gunOfWeapon = [];
     private int _customSlots = 3;
     private BloomSpec _bloom = new();
+    /// <summary>Whether the brain may jump (game.json bridge "hop"); the grid bytes of the gadget slot and the gadgets bots wear ("gadgets").</summary>
+    private bool _hopOn;
+    private (int[] At, Gadget[] Kinds)? _gadgets;
     /// <summary>Crouching (game.json bridge "crouch" "enabled"): off until bit B is confirmed live.</summary>
     private bool _crouchOn;
-    private static readonly string[] BaseActions = ["fire", "sprint", "reload"], CrouchActions = ["fire", "sprint", "reload", "crouch"];
+    /// <summary>Aiming down the sights (game.json bridge "aim" "enabled"): the "aim" verb and the shot's aiming bit.</summary>
+    private bool _aimOn;
+    /// <summary>The weapons' own bloom (body.json) rather than bridge "bloom"'s guesses (bridge "bloom" "weapon_data").</summary>
+    private bool _bloomFromWeapon;
+    private GciBodyTable _body = null!;
 
     /// <summary>The catalog of primaries the manifest declares (for tests and logs).</summary>
     public IReadOnlyDictionary<string, CatalogPrimary> Catalog => _catalog;
 
     public string Name => "gci";
 
-    public IReadOnlyList<string> Actions => _crouchOn ? CrouchActions : BaseActions;
+    public IReadOnlyList<string> Actions => [.. (string[])["fire", "sprint", "reload"], .. _aimOn ? (string[])["aim"] : [], .. _crouchOn ? (string[])["crouch"] : [], .. _hopOn ? (string[])["jump"] : []];
+
+    /// <summary>The bit of the "jump" action (the last of <see cref="Actions"/>), or 0.</summary>
+    private uint BitJump => _hopOn ? 1u << (3 + (_aimOn ? 1 : 0) + (_crouchOn ? 1 : 0)) : 0;
 
     public TeamsSpec Teams(IReadOnlyList<PlayerRecord> world) => new() { Ids = [0, 1], Hostile = [[0, 1]] };
 
@@ -225,6 +242,7 @@ public sealed class GciAdapter : IGameAdapter
         _host = host;
         _space = host.Space;
         _pads = _space.Pads(host.Map.Id);
+        _body = new GciBodyTable(Path.Combine(_space.GameDir, "body.json"));
         LoadWeapons();
         BuildCatalog();
         LoadSupply(host.Map.Id);
@@ -268,10 +286,18 @@ public sealed class GciAdapter : IGameAdapter
         string config = Path.Combine(_space.GameDir, "game.json");
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(config));
         JsonElement bridge = doc.RootElement.GetProperty("bridge");
+        _hopOn = _space.JumpKind is not null && bridge.TryGetProperty("hop", out JsonElement hop) && hop.GetProperty("enabled").GetBoolean();
+        if (bridge.TryGetProperty("gadgets", out JsonElement gad) && gad.GetProperty("enabled").GetBoolean())
+            _gadgets = ([.. gad.GetProperty("grid_bytes").EnumerateArray().Select(b => b.GetInt32())],
+                [.. gad.GetProperty("kinds").EnumerateArray().Select(k => new Gadget(k.GetProperty("name").GetString()!, k.GetProperty("entry").GetInt32(),
+                    k.GetProperty("run").GetSingle(), k.GetProperty("sprint").GetSingle(), k.GetProperty("jump_up").GetSingle(), k.GetProperty("share").GetSingle()))]);
         if (bridge.TryGetProperty("crouch", out JsonElement cr) && cr.TryGetProperty("enabled", out JsonElement on))
             _crouchOn = on.GetBoolean();
+        if (bridge.TryGetProperty("aim", out JsonElement aim) && aim.TryGetProperty("enabled", out JsonElement aimOn))
+            _aimOn = aimOn.GetBoolean();
         if (bridge.TryGetProperty("bloom", out JsonElement bl))
         {
+            _bloomFromWeapon = bl.TryGetProperty("weapon_data", out JsonElement wd) && wd.GetBoolean();
             float F(string name, float d) => bl.TryGetProperty(name, out JsonElement v) ? v.GetSingle() : d;
             BloomSpec d = new();
             _bloom = new BloomSpec(F("still", d.Still), F("moving", d.Moving), F("sprinting", d.Sprinting), F("airborne", d.Airborne),
@@ -440,8 +466,8 @@ public sealed class GciAdapter : IGameAdapter
     }
 
     /// <summary>Rounds this life left for a weapon as counted (null: not fired yet this life, or not counted).</summary>
-    private static int? CountedLeft(State s, PlayerRecord p, uint weapon) =>
-        s.AmmoLife == p.Id && s.AmmoLeft.TryGetValue(weapon, out int left) ? left : null;
+    private static int? CountedLeft(State s, uint weapon) =>
+        s.AmmoLeft.TryGetValue(weapon, out int left) ? left : null;
 
     /// <summary>Learns weapon records by arsenal index from every player whose cached weapon is its current one.</summary>
     private void Learn()
@@ -538,7 +564,38 @@ public sealed class GciAdapter : IGameAdapter
             saved = Saved.GetValueOrDefault(bot.Name);
         if (saved is null || s.LoadoutIndex < 0 || s.LoadoutIndex >= saved.Count || PrimaryItem(saved[s.LoadoutIndex]) is not { } c)
             return null;
-        return OwnGrid(host, c.Entry, c.Config, SecondaryPick(saved, s.LoadoutIndex, c.Entry));
+        byte[] own = OwnGrid(host, c.Entry, c.Config, SecondaryPick(saved, s.LoadoutIndex, c.Entry));
+        if (_gadgets is { } gs && GadgetOf(bot.Name, gs.Kinds) is { } mine)
+        {
+            own[gs.At[0]] = (byte)mine.Entry;
+            for (int i = 1; i < gs.At.Length; i++)
+                own[gs.At[i]] = 0;
+        }
+        return own;
+    }
+
+    /// <summary>A movement gadget of the loadout's second support slot: its entry there, how much faster its wearer runs
+    /// and sprints, how fast its jump goes up (m/s; 0: the player's own), and its share among the bots.</summary>
+    public sealed record Gadget(string Name, int Entry, float Run, float Sprint, float JumpUp, float Share);
+
+    /// <summary>The gadget a player always carries: by its name, by share (the same every match).</summary>
+    public static Gadget? GadgetOf(string name, Gadget[] kinds)
+    {
+        float total = kinds.Sum(k => k.Share);
+        if (total <= 0)
+            return null;
+        uint h = 2166136261;
+        foreach (char ch in name)
+            h = (h ^ ch) * 16777619;
+        h ^= h >> 15;
+        float at = h % 10007 / 10007f * total;
+        foreach (Gadget k in kinds)
+        {
+            at -= k.Share;
+            if (at < 0)
+                return k;
+        }
+        return kinds[^1];
     }
 
     /// <summary>
@@ -609,7 +666,21 @@ public sealed class GciAdapter : IGameAdapter
         bool alive = p.State == _space.AliveState;
         if (s.WasAlive && !alive)
             OfferLoadouts(bot);
+        if (alive && (!s.WasAlive || p.Id != s.LifeId))
+        {
+            // A new life, with full ammo. Not told by the record's id alone: the game keeps one player object for all of
+            // a client's lives (live 2026-12-23), and counting by id left bots out of ammo from their second life on.
+            s.LifeId = p.Id;
+            s.AmmoLeft.Clear();
+            s.DryLogged = false;
+            s.UnarmedSince = 0;
+            s.OwnRetries = 0;
+        }
         s.WasAlive = alive;
+        if (SlotOf(p) is { } slot)
+            _slotNow[bot.Slot] = slot;
+        else if (p.Weapon == 0)
+            _slotNow.Remove(bot.Slot);
         Loadout(bot, p);
         Equip(bot, p);
     }
@@ -617,8 +688,9 @@ public sealed class GciAdapter : IGameAdapter
     public void OnPlaced(BridgeBot bot)
     {
         State s = Of(bot);
-        s.AnimSent = false;
+        s.Animator?.Reset();
         s.ReloadUntil = 0;
+        s.Bloom = s.Streak = 0;
         s.FlyTo = null;
         s.OnPadSince = 0;
         s.EquipSlot = null;
@@ -626,6 +698,9 @@ public sealed class GciAdapter : IGameAdapter
         s.PrimaryMisses = 0;
         s.HostPrimaryMisses = 0;
         s.SecondaryMisses = 0;
+        // The gadget of the loadout it spawned with is on its feet from now.
+        s.Gadget = _gadgets is { } gs && s.GridSent is { } worn && worn[gs.At[0]] is var entry ? Array.Find(gs.Kinds, k => k.Entry == entry) : null;
+        (bot.RunPace, bot.SprintPace) = s.Gadget is { } on ? (on.Run, on.Sprint) : (1f, 1f);
         // Spawned unarmed (the host's default weapon): nothing carried yet. Not "unknown" (Match sends 999): the brain
         // takes the most it saw in a life as a full reserve, and a 999 made every bot short of ammo all life long.
         if (_ammo.Length > 0)
@@ -640,8 +715,10 @@ public sealed class GciAdapter : IGameAdapter
         if (onFloor)
             return;
         // In the air: fall from here as a jump comes down (the flight lands on the first floor below).
+        s.TakeOff = bot.Height;
         bot.InAir = _space.JumpKind is not null;
         s.Flight = _space.JumpKind;
+        s.Hop = false;
     }
 
     /// <summary>
@@ -662,9 +739,24 @@ public sealed class GciAdapter : IGameAdapter
             return;
         long now = _host.NowMs;
         bool unarmed = _space.ReportsWeapon && p.Weapon == 0 && p.State == _space.AliveState;
-        if (s.InfoSent > 0 && !(unarmed && s.InfoSent < InfoTries && now - s.InfoAt > InfoRetryMs))
+        if (!unarmed)
+            s.UnarmedSince = 0;
+        else if (s.UnarmedSince == 0)
+            s.UnarmedSince = Math.Max(now, 1);
+        // Every life begins with a moment of no weapon, and the host arms the player itself. Only a bot left without one
+        // is sent a loadout again: the host puts one on a living player at once (0x86ca08), a new body in the middle of
+        // its first steps (live 2026-12-23: the host's loadout, then the bot's own, at every respawn).
+        bool leftUnarmed = unarmed && now - s.UnarmedSince >= UnarmedMs && now - s.InfoAt > InfoRetryMs;
+        if (s.InfoSent > 0 && !(leftUnarmed && s.OwnSent == 0 && s.InfoSent < InfoTries))
         {
-            OwnLoadout(bot, s);
+            if (leftUnarmed && s.OwnSent > 0 && s.OwnRetries < InfoTries)
+            {
+                s.OwnRetries++;
+                s.InfoAt = now;
+                s.GridSent = null; // its own goes again, never the host's over it
+                _host.Log($"{bot.Name}: still no weapon after {(now - s.UnarmedSince) / 1000.0:F1} s alive: its own loadout again ({s.OwnRetries})");
+            }
+            OwnLoadout(bot, s, alive: p.State == _space.AliveState);
             return;
         }
         SeatMessage m = new();
@@ -681,10 +773,14 @@ public sealed class GciAdapter : IGameAdapter
     /// whenever the grid it should hold (the brain's chosen loadout on the host's grid) differs from the one last sent.
     /// Reliable, so it runs after the first one, in order.
     /// </summary>
-    private void OwnLoadout(BridgeBot bot, State s)
+    private void OwnLoadout(BridgeBot bot, State s, bool alive)
     {
         if (!_space.Messages.TryGetValue("player_info_own", out MessageTemplate? own) || WantedGrid(bot) is not { } want
             || (s.GridSent is { } sent && sent.AsSpan().SequenceEqual(want)))
+            return;
+        // A change waits for its next death, as a person's pick does: the brain's answer can come after the respawn, and a
+        // person changing class changes the grid every bot's is made from; the host would remake the living body.
+        if (alive && s.GridSent is not null)
             return;
         SeatMessage m = new();
         own.Build(m, new Dictionary<string, object> { ["name"] = bot.Name, ["grid"] = want });
@@ -710,8 +806,8 @@ public sealed class GciAdapter : IGameAdapter
             || p.State != _space.AliveState)
             return;
         long now = _host.NowMs;
-        // The equip just sent took: the record the bot now holds is that weapon's. Only soon after it, on the same
-        // player record (a respawn is a new record, and also changes the weapon).
+        // The equip just sent took: the record the bot now holds is that weapon's. Only soon after it, in the same life
+        // (a respawn also changes the weapon: OnPlaced forgets the equip).
         if (s.EquipSlot is { } sent && now - s.EquipAt < 1000 && p.Id == s.EquipOn && p.Weapon != 0 && p.Weapon != s.EquipFrom
             && !_slotOf.ContainsKey(p.Weapon))
         {
@@ -730,9 +826,9 @@ public sealed class GciAdapter : IGameAdapter
         // Out of rounds for the primary (a console player's weapon switch when it clicks empty): the secondary, while
         // it has rounds; both dry, it keeps what it holds. A care station's refill brings the primary back (below).
         uint? second = s.GridSent is not null ? SecondaryOf(s.GridSent) : null;
-        if (own is { } dryPrimary && CountedLeft(s, p, dryPrimary) == 0)
+        if (own is { } dryPrimary && CountedLeft(s, dryPrimary) == 0)
         {
-            if (second is not { } sec || sec == dryPrimary || CountedLeft(s, p, sec) == 0 || s.SecondaryMisses >= PrimaryTries)
+            if (second is not { } sec || sec == dryPrimary || CountedLeft(s, sec) == 0 || s.SecondaryMisses >= PrimaryTries)
                 return;
             if (held == sec)
             {
@@ -790,21 +886,47 @@ public sealed class GciAdapter : IGameAdapter
         State s = Of(bot);
         if (!_updateOf.TryGetValue(bot.Slot, out SeatMessage? message))
             _updateOf[bot.Slot] = message = new SeatMessage();
-        Vector3 velocity = _space.ToGame(bot.Velocity, bot.InAir ? bot.VZ : 0);
-        bool moving = bot.Velocity.LengthSquared() > 0.09f, reloading = s.ReloadUntil != 0;
-        bool rising = bot.InAir && bot.VZ > 0, crouched = _crouchOn && bot.Crouched;
-        GciPlayerUpdate.Build(message, _space, game, velocity, q, moving, reloading, bot.InAir, rising,
-            !s.AnimSent || s.AnimMoving != moving || s.AnimReloading != reloading || s.AnimAir != bot.InAir
-            || s.AnimRising != rising || s.AnimCrouched != crouched, crouched);
-        s.AnimRising = rising;
-        s.AnimCrouched = crouched;
-        s.AnimSent = true;
-        s.AnimMoving = moving;
-        s.AnimReloading = reloading;
-        s.AnimAir = bot.InAir;
+        bool falling = _space.Mover ? !bot.InAir && bot.AirMs >= FallShownMs && bot.Moved.Z < -1.5f : !bot.InAir && bot.FallSpeed > 0f;
+        bool airborne = bot.InAir || falling;
+        float vz = bot.InAir ? bot.VZ : (falling ? -bot.FallSpeed : 0f);
+        bool place = false;
+        Vector2 across = bot.Velocity;
+        if (_space.Mover)
+        {
+            // The host's mover flies it: a flight's upward speed at the start (a jump from the ground), then the host's
+            // own gravity; never the bridge's held vertical speed (live 2026-12-17: with it, bots launched again and again
+            // climbed 36 m). The start goes in a few updates, as one may be lost: off the ground the mover ignores it. A
+            // put-back is a placement the host carries out, asked for until the game shows it (Match.Follow).
+            vz = bot.InAir && bot.FlightKick ? bot.KickSpeed : 0f;
+            if (bot.KickTicks > 0)
+                bot.KickTicks--;
+            place = bot.PlacePending;
+            across = place ? default : bot.SentVelocity;
+        }
+        Vector3 velocity = _space.ToGame(across, vz);
+        bool crouched = _crouchOn && bot.Crouched;
+        // What it looks like: how the body really moves (a bot held by a wall stands, one pushed along slides that way).
+        Vector2 moved = _space.Mover ? new Vector2(bot.Moved.X, bot.Moved.Y) : bot.Velocity;
+        float speed = moved.Length();
+        s.Animator ??= new GciAnimator(_body, _space.AnimLayers, bot.Slot % 8 * 40);
+        uint? weapon = _slotNow.TryGetValue(bot.Slot, out uint held) ? held : null;
+        BodyState look = new(speed, speed > 0.05f ? GameSpace.Wrap(MathF.Atan2(moved.Y, moved.X) - bot.Yaw) : 0f,
+            bot.Sprinting && speed > 3f, crouched, bot.Aiming, Rising: bot.InAir && bot.VZ > 0, Falling: falling || (bot.InAir && bot.VZ <= 0),
+            s.ReloadUntil != 0, bot.ShotNow, ShotEveryMs(weapon), weapon);
+        bot.ShotNow = false;
+        GciPlayerUpdate.Build(message, _space, game, velocity, q, s.Animator.Next(look, _host.NowMs), airborne, crouched, Match.Dt, inFlight: false, place: place);
         _host.Send(bot, message);
         return true;
     }
+
+    /// <summary>[guess] A bot off the ground this long with no jump is shown falling (a step down is not).</summary>
+    private const float FallShownMs = 150f;
+    /// <summary>The weapon each bot holds, by slot (arsenal index; none while not known).</summary>
+    private readonly Dictionary<int, uint> _slotNow = [];
+
+    /// <summary>Time between the weapon's shots, ms (its profile gun's rate).</summary>
+    private float ShotEveryMs(uint? weapon) =>
+        1000f / Math.Max((weapon is { } w && _gunOfWeapon.TryGetValue(w, out Profile.GunSpec? g) ? g : Held)?.Item.RoundsPerS ?? 5f, 0.5f);
 
     /// <summary>
     /// Shots while the brain holds fire (game.json bridge messages "shot"): from the bot's view position along its
@@ -832,15 +954,19 @@ public sealed class GciAdapter : IGameAdapter
         bool armed = !_space.ReportsWeapon || (s.Weapon != 0 && (_defaultWeapon < 0 || slot != (uint)_defaultWeapon));
         // The rounds it carries, as the host counts them (the host fires nothing once they are spent: CWeapon::Fire
         // 0x932a24 checks the arsenal's total, 0x937cec; a reload only refills the magazine from it). Null: not counted.
-        int? left = armed ? AmmoLeftOf(s, p, slot) : null;
+        int? left = armed ? AmmoLeftOf(s, slot) : null;
         if (left is { } before0 && slot is { } w0)
             left = Refill(bot, s, w0, before0, game, now);
         if (bot.InMag < 0)
             bot.InMag = gun.Item.Mag;
         if (left is { } carried && bot.InMag > carried)
             bot.InMag = carried;
-        // Unknown (-1, sent as 999) only for a weapon held whose ammo is not counted; unarmed carries nothing.
-        bot.Reserve = left is { } r ? Math.Max(0, r - bot.InMag) : armed || _ammo.Length == 0 ? -1 : 0;
+        // Unknown (-1, sent as 999) only for a weapon held whose ammo is not counted; unarmed carries nothing. While the
+        // weapon itself is not known yet (the first moments of a life), what was last told: one 999 there and the brain,
+        // which takes the most it saw in a life as a full reserve, felt short of ammo for the rest of it and stood at
+        // care stations for as long as it lets itself (found offline 2026-12-22).
+        bot.Reserve = left is { } r ? Math.Max(0, r - bot.InMag) : _ammo.Length == 0 ? -1
+            : armed && slot is null ? Math.Max(bot.Reserve, 0) : armed ? -1 : 0;
         if (s.ReloadUntil != 0)
         {
             if (now < s.ReloadUntil)
@@ -864,7 +990,11 @@ public sealed class GciAdapter : IGameAdapter
         }
         if ((bot.Held & BitFire) == 0 || bot.InMag == 0 || now < s.NextShot || !armed)
             return;
-        s.NextShot = now + (long)(1000 / Math.Max(gun.Item.RoundsPerS, 0.5f));
+        // The next one a full interval after this one was due, not after this tick: rounding each up to a tick made an
+        // 11-a-second gun fire 10. After a pause it starts from now.
+        double every = 1000.0 / Math.Max(gun.Item.RoundsPerS, 0.5f);
+        s.NextShot = now - s.NextShot < Math.Min(every, 1000 * Match.Dt) ? s.NextShot + every : now + every;
+        bot.ShotNow = true;
         bot.InMag--;
         if (left is { } before && slot is { } held)
         {
@@ -875,32 +1005,30 @@ public sealed class GciAdapter : IGameAdapter
         Vector3 aimBrain = new(MathF.Cos(bot.Yaw) * flat, MathF.Sin(bot.Yaw) * flat, MathF.Sin(bot.Pitch));
         Vector3 aim = _space.DirectionToGame(aimBrain);
         Vector3 eye = game + new Vector3(0, _space.EyeHeight, 0);
-        Vector3 eyeBrain = new(bot.Position, bot.Height + _space.EyeHeight / _space.UnitsPerMetre);
+        Vector3 eyeBrain = new(bot.Position, bot.Height + _space.EyeAbove(bot.Lift));
         _host.Shot(bot, p, eyeBrain, aimBrain);
         float perturb = NextPerturb(bot, s, now);
         SeatMessage m = new();
+        // Down the sights: the message's first bit set, and how far they are up (u8, all the way), as a console's shot.
+        bool sights = _aimOn && bot.Aiming && !bot.Sprinting;
+        if (sights && _space.Messages.TryGetValue("shot_aimed", out MessageTemplate? aimed))
+            shot = aimed;
         shot.Build(m, new Dictionary<string, object>
         {
             ["seed"] = (uint)_host.Random.Next(256), ["perturb"] = BloomSpec.Byte(perturb), ["eye"] = eye, ["aim"] = aim,
         });
         _host.Send(bot, m);
         if (++s.Shots % 50 == 1)
-            _host.Log($"{bot.Name}: shot {s.Shots} ({gun.Label}, perturb {perturb:F2})");
+            _host.Log($"{bot.Name}: shot {s.Shots} ({gun.Label}, perturb {perturb:F2}{(sights ? ", sights" : "")})");
     }
 
     /// <summary>
     /// Rounds this life still carries for the weapon held: what it spawned with (weapons.json "ammo") less the shots
-    /// sent since. A new player record is a new life, with full ammo. Null when the weapon or its ammo is not known.
+    /// sent since (OnRecord starts each life with full ammo). Null when the weapon or its ammo is not known.
     /// [guess] Weapons sharing an ammo type are counted apart; care stations are counted (Refill), pickups are not.
     /// </summary>
-    private int? AmmoLeftOf(State s, PlayerRecord p, uint? slot)
+    private int? AmmoLeftOf(State s, uint? slot)
     {
-        if (p.Id != s.AmmoLife)
-        {
-            s.AmmoLife = p.Id;
-            s.AmmoLeft.Clear();
-            s.DryLogged = false;
-        }
         if (slot is not { } w || w >= _ammo.Length || _ammo[w] is not [var initial, ..])
             return null;
         return s.AmmoLeft.TryGetValue(w, out int left) ? left : initial;
@@ -979,9 +1107,23 @@ public sealed class GciAdapter : IGameAdapter
     {
         if (s.StreakAt != 0)
             s.Streak = MathF.Max(0f, s.Streak - _bloom.RecoverPerS * (now - s.StreakAt) / 1000f);
+        float since = Math.Clamp((now - s.StreakAt) / 1000f, 0f, 10f);
         s.StreakAt = now;
+        if (_bloomFromWeapon && _slotNow.TryGetValue(bot.Slot, out uint held) && _body.Accuracy(held) is { } a)
+        {
+            // The weapon's own numbers: toward its stance's bloom at the weapon's rates [guess: the console's formula is
+            // not read; the numbers are the game's], and the firing streak on top.
+            float speed = _space.Mover ? new Vector2(bot.Moved.X, bot.Moved.Y).Length() : bot.Velocity.Length();
+            bool crouched = _crouchOn && bot.Crouched;
+            float want = bot.InAir ? a.Air : speed < 0.3f ? (crouched ? a.CrouchStill : a.Still) : crouched ? a.CrouchWalk
+                : speed < 2.9f ? a.Walk : a.Run;
+            s.Bloom = s.Bloom < want ? MathF.Min(want, s.Bloom + a.UpPerS * since) : MathF.Max(want, s.Bloom - a.DownPerS * since);
+            float own = Math.Clamp(s.Bloom + s.Streak, 0f, 1f);
+            s.Streak = MathF.Min(s.Streak + _bloom.PerShot, _bloom.ShotsMax);
+            return own;
+        }
         bool moving = bot.Velocity.LengthSquared() > 0.09f;
-        float perturb = _bloom.Perturb(moving, bot.Sprinting, bot.InAir, _crouchOn && bot.Crouched, s.Streak);
+        float perturb = _bloom.Perturb(moving, bot.Sprinting, bot.InAir || bot.FallSpeed > 0f, _crouchOn && bot.Crouched, s.Streak);
         s.Streak = MathF.Min(s.Streak + _bloom.PerShot, _bloom.ShotsMax);
         return perturb;
     }
@@ -1018,7 +1160,12 @@ public sealed class GciAdapter : IGameAdapter
             Fly(bot, wanted);
             return true;
         }
-        return _host.Map.Nav is { } nav && bot.Polygon != 0 && Jump(bot, nav, target);
+        if (_host.Map.Nav is not { } nav || bot.Polygon == 0)
+            return false;
+        State s = Of(bot);
+        bool pressed = (bot.Held & BitJump) != 0, first = pressed && !s.JumpHeld;
+        s.JumpHeld = pressed;
+        return Jump(bot, nav, target) || first && Hop(bot, s, nav);
     }
 
     public void AfterWalk(BridgeBot bot)
@@ -1047,7 +1194,9 @@ public sealed class GciAdapter : IGameAdapter
         State s = Of(bot);
         bot.InAir = true;
         s.Flight = jump;
+        s.Hop = false;
         bot.VZ = jump.SpeedUp;
+        bot.FlightKick = true;
         s.TakeOff = bot.Height;
         bot.Velocity *= jump.KeepAcross;
         s.FlyTo = land;
@@ -1057,6 +1206,50 @@ public sealed class GciAdapter : IGameAdapter
                 + $"{land.Z - feet.Z:+0.0;-0.0} m, jump {s.Jumps}");
         return true;
     }
+
+    /// <summary>
+    /// A player's own jump, where the brain presses it: on along the way it is running, at its gadget's height where there
+    /// is headroom for that, else a plain one. Only to floor it could have walked to (the flight then ends on the mesh, as
+    /// <see cref="Launch"/> asks), under an open sky for the whole arc; the host's own physics fly it.
+    /// </summary>
+    private bool Hop(BridgeBot bot, State s, NavMap nav)
+    {
+        if (_space.JumpKind is not { } jump || bot.FallSpeed > 0 || bot.DropTo is not null)
+            return false;
+        Vector3 feet = new(bot.Position, bot.Height);
+        if (_pads.Exists(p => p.Holds(feet, PadRadius)))
+            return false;
+        foreach (float up in s.Gadget is { JumpUp: var g } && g > jump.SpeedUp ? (float[])[g, jump.SpeedUp] : [jump.SpeedUp])
+        {
+            float flight = 2 * up / jump.Gravity, top = up * up / (2 * jump.Gravity);
+            Vector2 across = bot.Velocity * flight;
+            Vector3 there = feet + new Vector3(across, 0);
+            long polygon = bot.Polygon;
+            Vector3 land = nav.Move(feet, there, ref polygon);
+            if (Vector2.Distance(new Vector2(land.X, land.Y), new Vector2(there.X, there.Y)) > 0.4f || MathF.Abs(land.Z - feet.Z) > 0.6f)
+                continue;
+            Vector3 waist = new(0, 0, 1f), peak = (feet + land) / 2 + new Vector3(0, 0, top + HeadRoomM);
+            if (!_host.Map.LineOfSight(feet + waist, peak) || !_host.Map.LineOfSight(peak, land + waist)
+                || !_host.Map.LineOfSight(feet + waist, feet + new Vector3(across * 0.2f, 0.65f * top + HeadRoomM)))
+                continue;
+            bot.InAir = true;
+            s.Flight = jump;
+            s.Hop = true;
+            bot.VZ = up;
+            bot.FlightKick = true;
+            s.TakeOff = bot.Height;
+            s.FlyTo = land;
+            bot.Polygon = 0;
+            if (++s.Hops % 25 == 1)
+                _host.Log($"{bot.Name}: hopped at ({feet.X:F1}, {feet.Y:F1}, {feet.Z:F1}), {across.Length():F1} m on, {top:F1} m up"
+                    + $"{(up > jump.SpeedUp ? $" ({s.Gadget!.Name})" : "")}, hop {s.Hops}");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Room over the feet at the top of a hop, m: a player's height and a little.</summary>
+    private const float HeadRoomM = 2.1f;
 
     /// <summary>
     /// A launch pad (game.json bridge "launch", the level's pads): a bot whose feet are in a pad's volume is thrown
@@ -1079,7 +1272,8 @@ public sealed class GciAdapter : IGameAdapter
         long now = _host.NowMs;
         if (s.OnPadSince == 0)
             s.OnPadSince = now;
-        Vector3? to = nav.DropAt(new Vector3(pad.Centre, pad.Floor), bot.Velocity, out Vector3 end) && end.Z > pad.Floor + 0.5f ? end : null;
+        Vector3? to = nav.LinkAt(new Vector3(pad.Centre, pad.Floor), bot.Velocity, out _, out Vector3 end, out byte area)
+            && NavMap.IsWalkOffLink(area) && area != NavMap.JumpArea && end.Z > pad.Floor + 0.5f ? end : null;
         // Only to a floor the mesh has (a link's end the build could not join to a floor leads nowhere).
         if (to is { } t0 && !nav.Floor(t0, out _, out Vector3 onMesh, across: 0.3f, below: 0.5f, above: 0.5f))
             to = null;
@@ -1095,7 +1289,9 @@ public sealed class GciAdapter : IGameAdapter
         }
         bot.InAir = true;
         s.Flight = pad.Kind;
+        s.Hop = false;
         bot.VZ = pad.Kind.SpeedUp;
+        bot.FlightKick = true;
         s.TakeOff = bot.Height;
         bot.Velocity *= pad.Kind.KeepAcross;
         s.FlyTo = to;
@@ -1115,7 +1311,7 @@ public sealed class GciAdapter : IGameAdapter
         State s = Of(bot);
         LaunchKind k = s.Flight!;
         Vector2 wanted = stick;
-        if (s.FlyTo is { } jumpTo && k == _space.JumpKind)
+        if (s.FlyTo is { } jumpTo && k == _space.JumpKind && !s.Hop)
         {
             // A jump: across at full steering toward the end, braking to arrive (the map tool's JumpSpec.Across:
             // full acceleration from a standstill), so the arc passes where the tool checked it.
@@ -1154,12 +1350,12 @@ public sealed class GciAdapter : IGameAdapter
         Vector3 at = new(bot.Position, was);
         bool fell = bot.Height < s.TakeOff - 40f;
         if (nav.Floor(at, out long polygon, out Vector3 floor, across: fell ? 3f : 0.3f, below: was - bot.Height + (fell ? 60f : 0.1f), above: 0.05f)
-            && (fell || floor.Z >= bot.Height - 0.05f))
+            && (fell || (floor.Z >= bot.Height - 0.05f && floor.Z <= was + 0.05f)))
         {
             // A jump that came down far from its end (another floor on the way): not tried again this match.
-            if (s.Flight == _space.JumpKind && s.FlyTo is { } missed && Vector3.Distance(floor, missed) > 2f && _badJumps.Add(missed))
+            if (s.Flight == _space.JumpKind && !s.Hop && s.FlyTo is { } missed && Vector3.Distance(floor, missed) > 2f && _badJumps.Add(missed))
                 _host.Log($"{bot.Name}: the jump to ({missed.X:F1}, {missed.Y:F1}, {missed.Z:F1}) came down {Vector3.Distance(floor, missed):F1} m off; left out from now on");
-            if (s.Flight == _space.JumpKind ? s.Jumps % 10 == 1 : s.Launches % 5 == 1)
+            if (s.Hop ? s.Hops % 25 == 1 : s.Flight == _space.JumpKind ? s.Jumps % 10 == 1 : s.Launches % 5 == 1)
                 _host.Log($"{bot.Name}: landed at ({floor.X:F1}, {floor.Y:F1}, {floor.Z:F1})" + (s.FlyTo is { } aim
                     ? $", {Vector3.Distance(floor, aim):F1} m from where it flew to" : "") + (fell ? ", after falling 40 m (no floor on the way)" : ""));
             bot.Height = floor.Z;

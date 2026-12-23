@@ -101,7 +101,7 @@ public sealed class BridgeRelayTests
                 {
                     SeatMessage m = new();
                     BotAgent.Bridge.Adapters.GciPlayerUpdate.Build(m, space, new(1, 2, 3), new(0, 0, 0), System.Numerics.Quaternion.Identity,
-                        moving: true, reloading: false, airborne: false, rising: false, animation);
+                        animation ? [.. space.AnimLayers.Select(l => new BotAgent.Bridge.Adapters.AnimPlay(l.Tracker, l.WeightSet, l.Still, true))] : null);
                     return new OutMessage(0x4000u + (uint)i, m);
                 })];
                 long before = relay.Stats.Batches;

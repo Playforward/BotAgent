@@ -32,6 +32,8 @@ static void init(void)
 {
     struct agent_state *s = STATE;
     memset(s, 0, sizeof *s);
+    memset(BODY_CHECK, 0, sizeof *BODY_CHECK);
+    BODY_CHECK->magic = BODY_CHECK_MAGIC;
     s->sock = bb_call(IMPORT_socket, PS3_AF_INET, PS3_SOCK_DGRAM, 0, 0, 0, 0);
     if (s->sock < 0) {
         s->socket_err = (u32)s->sock;
@@ -47,6 +49,9 @@ static void init(void)
     s->bridge.sin_port = BRIDGE_PORT;
     s->bridge.sin_addr = BRIDGE_IP;
     s->magic = AGENT_STATE_MAGIC;
+#ifdef MOVER
+    mover_init();
+#endif
 #ifdef LOG_HOOKS
     /* The engine only calls its (compiled-out) log function above this level; raise it so the hooks see reports. */
     if (*(volatile u32 *)LOG_LEVEL_PTR < LOG_LEVEL)
@@ -64,12 +69,14 @@ void header(struct relay_header *h, u16 type)
     h->seq = s->seq++;
 }
 
-void send_buf(u32 len)
+static void send_from(const u8 *data, u32 len)
 {
     struct agent_state *s = STATE;
-    s32 r = bb_call(IMPORT_sendto, (u32)s->sock, (u32)s->buf, len, 0, (u32)&s->bridge, sizeof s->bridge);
+    s32 r = bb_call(IMPORT_sendto, (u32)s->sock, (u32)data, len, 0, (u32)&s->bridge, sizeof s->bridge);
     s->socket_err = r < 0 ? (u32)r : 0;
 }
+
+void send_buf(u32 len) { send_from(STATE->buf, len); }
 
 static void send_heartbeat(u32 context)
 {
@@ -83,31 +90,36 @@ static void send_heartbeat(u32 context)
 }
 
 #ifdef WORLD_BEGIN
-/* One record per entry of the game's player list: u32 id (the object's address), then the game's fields. */
+/* One record per entry of the game's player list: u32 id (the object's address), then the game's fields. The living come
+ * first, so that dead bodies left in the list never push one out of a full message. */
 static void send_world(void)
 {
     struct agent_state *s = STATE;
-    struct relay_world *m = (struct relay_world *)s->buf;
+    struct relay_world *m = (struct relay_world *)s->world_buf;
     u32 begin = *(volatile u32 *)WORLD_BEGIN;
     u32 end = *(volatile u32 *)WORLD_END;
     u32 n = 0;
-    u8 *out = s->buf + sizeof *m;
-    if (begin && end > begin && !((end - begin) & 3)) {
-        for (u32 p = begin; p < end && n < WORLD_MAX; p += 4) {
-            u32 obj = *(volatile u32 *)p;
-            if (!obj || (obj & 3))
-                continue;
-            *(u32 *)out = obj;
-            world_read_fields(obj, out + 4);
-            out += 4 + WORLD_FIELDS_SIZE;
-            n++;
+    u8 *out = s->world_buf + sizeof *m;
+    for (int pass = 0; pass < 2; pass++) {
+        if (begin && end > begin && !((end - begin) & 3)) {
+            for (u32 p = begin; p < end && n < WORLD_MAX; p += 4) {
+                u32 obj = *(volatile u32 *)p;
+                if (!obj || (obj & 3))
+                    continue;
+                *(u32 *)out = obj;
+                world_read_fields(obj, out + 4);
+                if ((out[WORLD_STATE_AT] == WORLD_ALIVE) == pass)
+                    continue;
+                out += 4 + WORLD_FIELDS_SIZE;
+                n++;
+            }
         }
     }
     header(&m->h, RELAY_WORLD);
     m->frame = s->frame;
     m->count = (u16)n;
     m->record_size = 4 + WORLD_FIELDS_SIZE;
-    send_buf((u32)(out - s->buf));
+    send_from(s->world_buf, (u32)(out - s->world_buf));
 }
 #endif
 
@@ -265,6 +277,22 @@ static u32 run_ops(u32 seat, u32 writer, const u8 *p, const u8 *end, u32 ops, u3
                 return MSG_NO_SOURCE;
             memcpy((void *)a, p + 8, bytes);
             p += 8 + padded;
+        } else if (op == MSG_OP_MOVE) {
+            u32 in[7], out[6], ground;
+            if (p + 32 > end)
+                return MSG_BAD_OP;
+            memcpy(in, p + 4, 28);
+#ifdef MOVER
+            ground = mover_step(seat, in, n, out);
+#else
+            memcpy(out, in, 24); /* no mover: the fallback, as a plain position (a MOVE_PLACE is the same) */
+            ground = (n & MOVE_AIRBORNE) ? 0 : 1;
+#endif
+            bb_call_opd(*(volatile u32 *)(wvt + MSG_WRITE_DATA), writer, (u32)out, 96, 0, 0, 0);
+            bb_call_opd(*(volatile u32 *)(wvt + MSG_WRITE_DATA), writer, (u32)(out + 3), 96, 0, 0, 0);
+            if (n & MOVE_GROUND_BIT)
+                bb_call_opd(*(volatile u32 *)(wvt + MSG_WRITE_BITS), writer, ground, 1, 0, 0, 0);
+            p += 32;
         } else {
             return MSG_BAD_OP;
         }

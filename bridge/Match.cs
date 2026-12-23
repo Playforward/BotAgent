@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net.Sockets;
 using System.Numerics;
 using BotBrain.BodyKit;
@@ -50,11 +51,15 @@ public sealed class Match : IDisposable, IBridgeHost
     };
     private readonly Dictionary<uint, EntitySnapshot> _prevEntities = [];
     private readonly List<ShooterRay> _recentShots = [];
+    /// <summary>Shot events made for each person (not a seat), for the log.</summary>
+    private readonly Dictionary<uint, int> _humanShots = [];
     private readonly Dictionary<uint, (uint AttackerId, long Ms)> _lastDamagedBy = [];
     private readonly List<EventRecord> _events = [];
     private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    /// <summary>The score kept for the brain (KillRace.cs); null when the game's settings name no race.</summary>
+    private readonly KillRace? _race;
 
-    private readonly record struct EntitySnapshot(bool Alive, float Hp, float HpMax, Vector3 BrainPos, float Yaw, float Pitch, byte Team, uint Weapon, uint Ammo);
+    private readonly record struct EntitySnapshot(bool Alive, float Hp, float HpMax, Vector3 BrainPos, float Yaw, float Pitch, byte Team, uint Weapon, uint Ammo, double FiredAt);
     private readonly record struct ShooterRay(uint EntityId, byte Team, Vector3 Origin, Vector3 Dir, long Ms);
 
     /// <summary>Maximum distance (m) between consecutive snapshots before a human position jump is treated as a teleport/respawn.</summary>
@@ -72,8 +77,9 @@ public sealed class Match : IDisposable, IBridgeHost
     private readonly Random _random = new();
     private readonly IGameAdapter _adapter;
     private readonly uint _bitSprint, _bitCrouch, _bitProne, _bitAim;
-    /// <summary>[guess] How far back the game's copy of a bot may trail what was sent (32 positions kept, about 1 s at 30 Hz).</summary>
-    private const int SentHistoryMs = 700;
+    private readonly List<float> _measuredLifts = [];
+    /// <summary>[guess] How far back the game's copy of a bot may trail what was sent (48 positions kept, about 1.6 s at 30 Hz).</summary>
+    private const int SentHistoryMs = 1200;
 
     public Match(GameSpace space, Profile profile, GridMap map, IRelay relay, int bots, IGameAdapter adapter)
     {
@@ -83,6 +89,7 @@ public sealed class Match : IDisposable, IBridgeHost
         _relay = relay;
         _botCount = bots;
         _adapter = adapter;
+        _race = space.Race is { } race ? new KillRace(race, _clock.ElapsedMilliseconds) : null;
         FootMotorConfig motor = profile.ToFootMotorConfig() with { PitchMin = -1.3f, PitchMax = 1.3f };
         _motor = new FootBodyMotor(space.Gravity > 0 ? motor with { Gravity = space.Gravity } : motor);
         // The adapter first: its game data may decide which verbs it declares.
@@ -278,7 +285,7 @@ public sealed class Match : IDisposable, IBridgeHost
             }
 
             attach.SendSeats(new SeatsMessage { Slots = wanted });
-            attach.SendObjectives(new ObjectivesMessage());
+            attach.SendObjectives(_race?.Objectives(_clock.ElapsedMilliseconds) ?? new ObjectivesMessage());
             attach.SendPhase(new PhaseMessage { Phase = "live" });
             _tickThread = new Thread(TickLoop) { IsBackground = true, Name = "bridge-tick" };
             _tickThread.Start();
@@ -383,9 +390,11 @@ public sealed class Match : IDisposable, IBridgeHost
             _bySlot.Clear();
             foreach ((int slot, byte team) in _wantedTeams.OrderBy(w => w.Key))
                 wanted.Add(new SeatInfo { Slot = slot, Team = team });
+            if (_race is not null)
+                _events.AddRange(_race.All()); // the new world knows no score
         }
         attach.SendSeats(new SeatsMessage { Slots = wanted });
-        attach.SendObjectives(new ObjectivesMessage());
+        attach.SendObjectives(_race?.Objectives(_clock.ElapsedMilliseconds) ?? new ObjectivesMessage());
         attach.SendPhase(new PhaseMessage { Phase = "live" });
         Log?.Invoke($"the brain is back (world {welcome.WorldId}); asked again for {wanted.Count} seats, {_orphans.Count} in the game to take over");
     }
@@ -406,7 +415,10 @@ public sealed class Match : IDisposable, IBridgeHost
 
     private TeamsSpec _teams = new();
 
-    internal Manifest Manifest()
+    /// <summary>How tall this game's people are, where game.json says both how high the body's middle and its eyes are.</summary>
+    private BodySpec? Body => _space is { Mover: true, EyeHeight: > 0 } ? new BodySpec { EyeM = _space.EyeAbove(_space.MoverHalf) } : null;
+
+    public Manifest Manifest()
     {
         Manifest manifest = new()
         {
@@ -416,7 +428,7 @@ public sealed class Match : IDisposable, IBridgeHost
             TickHz = TickHz,
             Truth = "full",
             LookOutput = "stick",
-            ControlModes = { ["foot_shooter"] = new ControlModeSpec { Actions = [.. _adapter.Actions], Look = _profile.Look, Move = _profile.Move } },
+            ControlModes = { ["foot_shooter"] = new ControlModeSpec { Actions = [.. _adapter.Actions], Look = _profile.Look, Move = _profile.Move, Body = Body } },
             Teams = _teams,
             Items = [.. _profile.Guns.Select(g => g.Item)],
             Objectives = ["score_race"],
@@ -540,10 +552,10 @@ public sealed class Match : IDisposable, IBridgeHost
     }
 
     /// <summary>
-    /// The world record of a seat's player: the alive one. A player who died stays in the game's player list as a
-    /// dead body (state 2, its own id) while the game makes it a new player object on respawn (NOTES 2026-12-07), so a
-    /// seat can have several records; the first was often the dead body, and the bot stood still on its new body
-    /// while the brain steered it (live 2026-12-09, Crime Alley: 57% of alive time stuck, T-pose after a respawn).
+    /// The world record of a seat's player: the alive one. The game keeps one player object for all of a client's lives
+    /// (the owner's own had the same id across deaths, live 2026-12-23) and leaves a dead body beside it (state 2, its
+    /// own id), so a seat can have several records; the first was often the dead body, and the bot stood still on its
+    /// living one while the brain steered it (live 2026-12-09, Crime Alley: 57% of alive time stuck).
     /// With none alive, the newest (last) record, else -1.
     /// </summary>
     private int RecordOf(uint seat)
@@ -600,27 +612,272 @@ public sealed class Match : IDisposable, IBridgeHost
             bot.Held = control.Held;
 
             PlayerRecord p = _world[at];
-            Vector3 there = _space.ToBrain(p.Pos);
+            // With the mover: where its last update put it, not the object, which trails that by some frames.
+            Vector3 there = _space.ToBrain(_space.Mover && bot.Alive ? p.BodyAt(BodyReachM * _space.UnitsPerMetre) : p.Pos);
             // Newly alive, or put somewhere else by the game (a respawn): start from where the game has it. The
             // game's copy trails what was sent by some frames, which after a jump or a launch is metres: a position
             // the bot was sent at in the last SentHistoryMs is that lag, not a move by the game (live 2026-12-10:
             // bots ping-ponged between stale positions and, re-measuring the lift each time, floated up to 3.5 m).
             if (!bot.Alive)
                 Place(bot, there, p.Rot);
+            else if (_space.Mover)
+                Follow(bot, there);
             else if (!bot.WasSentNear(there, 2f, _clock.ElapsedMilliseconds - SentHistoryMs))
                 Correct(bot, there);
             Turn(bot);
-            Walk(bot);
-            KeepOnMesh(bot);
+            // Where it is now, before this tick's step: what it shoots from.
+            Vector3 body = _space.ToGame(bot.Position, bot.Height + bot.Lift);
+            if (_space.Mover)
+            {
+                if (bot.PlacePending)
+                    bot.Velocity = bot.SentVelocity = default; // it stands where it is being put
+                else
+                {
+                    Vector3 feet = new(bot.Position, bot.Height);
+                    long polygon = bot.Polygon;
+                    Walk(bot);
+                    KeepNearMesh(bot);
+                    bot.SentVelocity = bot.PlacePending ? default : KeepInside(bot, feet, polygon);
+                }
+            }
+            else
+            {
+                Walk(bot);
+                KeepOnMesh(bot);
+            }
             Vector3 game = _space.ToGame(bot.Position, bot.Height + bot.Lift);
-            Quaternion q = _space.Space.GameRotation(bot.Yaw);
+            // A player update carries the whole view, as a console's does; a plain seat move turns the object: yaw only.
+            Quaternion q = _space.Space.GameRotation(bot.Yaw, _space.MoveByMessages ? bot.Pitch : 0f);
             bot.Sent = _space.ToBrain(game);
             bot.Remember(bot.Sent, _clock.ElapsedMilliseconds);
             if (!_adapter.EncodeMovement(bot, game, q))
                 moves.Add(new SeatMove(bot.Seat, game.X, game.Y, game.Z, q.X, q.Y, q.Z, q.W));
-            _adapter.EncodeActions(bot, p, game);
+            _adapter.EncodeActions(bot, p, _space.Mover ? body : game);
         }
+        BodyLog();
     }
+
+    /// <summary>With the mover: a body reported farther than this from its object is another life's [as runtime/mover.c TELEPORT].</summary>
+    private const float BodyReachM = 3f;
+
+    /// <summary>Bodies since the last line: ticks alive, off the mesh, in the air; put back (logged every 30 s).</summary>
+    private long _aliveTicks, _offTicks, _airTicks, _bodyLogAt;
+    private int _putBacksLogged;
+
+    private void BodyLog()
+    {
+        if (!_space.Mover)
+            return;
+        foreach (BridgeBot bot in _bots)
+            if (bot.Alive)
+            {
+                _aliveTicks++;
+                if (bot.InAir)
+                    _airTicks++;
+                else if (bot.Polygon == 0)
+                    _offTicks++;
+            }
+        long now = _clock.ElapsedMilliseconds;
+        if (_bodyLogAt == 0)
+            _bodyLogAt = Math.Max(now, 1);
+        if (now - _bodyLogAt < 30_000 || _aliveTicks == 0)
+            return;
+        int putBacks = _bots.Sum(b => b.PutBack);
+        Log?.Invoke($"bodies: {100.0 * _offTicks / _aliveTicks:F1}% of the time off the play area, {100.0 * _airTicks / _aliveTicks:F1}% in flight, {putBacks - _putBacksLogged} put back in 30 s");
+        (_aliveTicks, _offTicks, _airTicks, _bodyLogAt, _putBacksLogged) = (0, 0, 0, now, putBacks);
+        LogBodyChecks();
+    }
+
+    private uint[]? _bodyChecks;
+
+    /// <summary>
+    /// What the agent found wrong with living bots' bodies since the last line and put right (game.json bridge
+    /// "body_check"; the seat code of the game): each count names one cause of a broken look, so a match shows
+    /// which happen. A count that keeps growing fast is something putting it back every frame.
+    /// </summary>
+    private void LogBodyChecks()
+    {
+        if (_space.BodyChecks is not { } spec)
+            return;
+        Peek(spec.Address, (ushort)(4 * (spec.Fields.Count + 1)), d =>
+        {
+            if (d.Length < 4 * (spec.Fields.Count + 1) || BinaryPrimitives.ReadUInt32BigEndian(d) != spec.Magic)
+                return; // an agent without it
+            uint[] now = [.. Enumerable.Range(1, spec.Fields.Count).Select(i => BinaryPrimitives.ReadUInt32BigEndian(d.AsSpan(4 * i)))];
+            // The counts start over with the game.
+            uint[] was = _bodyChecks is { } b && b[0] <= now[0] ? b : new uint[now.Length];
+            _bodyChecks = now;
+            Log?.Invoke("body checks: " + string.Join(", ", spec.Fields.Select((name, i) =>
+                name.StartsWith("last", StringComparison.Ordinal) ? $"{name} 0x{now[i]:x8}" : $"{name} {now[i] - was[i]}")));
+        });
+    }
+
+    /// <summary>
+    /// With the mover: the velocity to ask the host for, so the body stays on the mesh (the play area: the level's own
+    /// walls stop it, but nothing in the physics marks where a player may not go). The host has the body a few frames
+    /// after it is asked, so the way is checked that far ahead: a bot slows into an edge instead of running over it.
+    /// Never faster than the bot runs: a body a little off the mesh is led back, not thrown.
+    /// </summary>
+    /// <param name="feet">Where the body is now (<see cref="Walk"/> has already moved the bridge's copy on by a tick: from
+    /// there, bots stopped a step short of every edge and never took the links over them).</param>
+    private Vector2 KeepInside(BridgeBot bot, Vector3 feet, long polygon)
+    {
+        if (bot.InAir)
+            return bot.Velocity;
+        Vector2 at = new(feet.X, feet.Y);
+        float top = _profile.Move.SprintMS * MathF.Max(1f, bot.SprintPace) * 1.05f;
+        Vector2 v = bot.Velocity.Length() > top ? bot.Velocity * (top / bot.Velocity.Length()) : bot.Velocity;
+        if (_map.Nav is not { } nav)
+            return v;
+        if (bot.DropTo is { } drop)
+        {
+            // Over an edge along a link: on until it is over the lower floor.
+            Vector2 way = new Vector2(drop.X, drop.Y) - at;
+            Vector2 over = new Vector2(drop.X, drop.Y) - new Vector2(bot.DropFrom.X, bot.DropFrom.Y);
+            float along = over.Length() > 0.05f ? Vector2.Dot(at - new Vector2(bot.DropFrom.X, bot.DropFrom.Y), over / over.Length()) : 0;
+            // The end of the link can be nearer the lip than half a body: its feet still rest on the edge there, and let go
+            // of, it was led back, and a whole team teetered on one ledge of The Docks (offline 2026-12-23). On till it falls.
+            bool onTheLip = over.Length() > 0.05f && feet.Z > bot.DropFrom.Z - 0.3f && along < over.Length() + LipM;
+            if (_clock.ElapsedMilliseconds - bot.DropSinceMs > DropMs || (way.Length() < 0.25f || along > over.Length()) && !onTheLip)
+                bot.DropTo = null;
+            else if (way.Length() < 0.25f || along > over.Length())
+                return over / over.Length() * 2f;
+            else
+                return way / way.Length() * MathF.Min(MathF.Max(v.Length(), 2.5f), way.Length() / AheadS);
+        }
+        if (polygon == 0)
+        {
+            // Off the mesh: back to it if it is close (it is put back when that does not work, KeepNearMesh).
+            if (!nav.Floor(feet, out _, out Vector3 near, across: 2.5f, below: 1.5f, above: 1.5f))
+                return default;
+            Vector2 way = new Vector2(near.X, near.Y) - at;
+            return way.Length() < 0.05f ? default : way / way.Length() * MathF.Min(3f, way.Length() / AheadS);
+        }
+        Vector3 to = nav.Move(feet, feet + new Vector3(v * AheadS, 0), ref polygon);
+        Vector2 kept = (new Vector2(to.X, to.Y) - at) / AheadS;
+        float limit = MathF.Max(v.Length(), 1.5f);
+        return kept.Length() > limit ? kept * (limit / kept.Length()) : kept;
+    }
+
+    /// <summary>[guess] How far ahead the way is checked, s: the relay, the host's frame and the world back (3-4 frames).</summary>
+    private const float AheadS = 0.12f;
+    /// <summary>How far past a drop link's end a bot goes on while its feet are still on the edge, m: a body's half width and a little.</summary>
+    private const float LipM = 0.7f;
+    /// <summary>[guess] Longest a bot keeps on along a drop link before the mesh rules again, ms.</summary>
+    private const int DropMs = 1500;
+
+    /// <summary>
+    /// With the host's mover (game.json bridge "mover", 2026-12-17): the game has the body where the host's physics put
+    /// it, so the bridge's body is wherever the game has it, every tick (on the mesh floor there when there is one).
+    /// Not just after a placement (<see cref="BridgeBot.FollowFromMs"/>): the game's copy still shows the old spot.
+    /// In a flight the bridge steers across and the host's gravity moves it up and down; the flight is over when the
+    /// game has it still, on its way down, for <see cref="LandTicks"/> ticks. Live 2026-12-17 without this: the bridge
+    /// put bots back on a launch pad the game had them far above, they launched again and again, and climbed 36 m.
+    /// </summary>
+    private void Follow(BridgeBot bot, Vector3 there)
+    {
+        long now = _clock.ElapsedMilliseconds;
+        Vector3 feet = there - new Vector3(0, 0, bot.Lift);
+        if (bot.PlacePending)
+        {
+            // Being put back: every update asks for it until the game shows it there (or it has long not worked).
+            if (bot.FollowFromMs == 0)
+                bot.FollowFromMs = now + PlaceHoldMs;
+            if (Vector3.Distance(feet, new Vector3(bot.Position, bot.Height)) > PlacedM && now < bot.FollowFromMs)
+                return;
+            bot.PlacePending = false;
+            bot.FollowFromMs = 0;
+            bot.ClearTrack();
+        }
+        float down = bot.GameZ - there.Z;
+        bot.StillTicks = MathF.Abs(down) < StillM ? bot.StillTicks + 1 : 0;
+        bot.GameZ = there.Z;
+        bot.Track(feet, now);
+        bot.Position = new Vector2(feet.X, feet.Y);
+        bot.Height = feet.Z;
+        Vector3 floor = default;
+        bool onMesh = _map.Nav is { } nav && nav.Floor(feet, out bot.Polygon, out floor, across: 0.5f, below: 0.6f, above: 0.6f);
+        // In the air: a flight, or going down with nothing just under its feet.
+        bool falling = !bot.InAir && bot.Moved.Z < -1.5f && (!onMesh || feet.Z - floor.Z > 0.35f);
+        bot.AirMs = bot.InAir || falling ? bot.AirMs + Dt * 1000 : 0;
+        if (bot.InAir)
+        {
+            // Down: it has stopped going up and down, or it keeps to a floor (running on down a slope).
+            bot.NearFloorTicks = bot.VZ < 0 && onMesh && MathF.Abs(feet.Z - floor.Z) < 0.3f && MathF.Abs(down) < 0.12f ? bot.NearFloorTicks + 1 : 0;
+            if (bot.VZ >= 0 || (bot.StillTicks < LandTicks && bot.NearFloorTicks < LandTicks))
+            {
+                bot.Polygon = 0;
+                // No flight lasts this long: it fell out of the level, or hangs on something.
+                if (bot.AirMs > LongestFlightMs && bot.ReturnToLastGood())
+                    Log?.Invoke($"{bot.Name}: in the air for {LongestFlightMs / 1000:0} s; put back where it last stood (put back {bot.PutBack})");
+                return;
+            }
+            bot.InAir = false;
+            bot.VZ = 0;
+            bot.KickTicks = 0;
+            bot.AirMs = 0;
+            _adapter.OnCorrected(bot, onFloor: true);
+        }
+        bot.FallSpeed = 0;
+        if (onMesh)
+            bot.Height = floor.Z;
+        else
+            bot.Polygon = 0;
+    }
+
+    /// <summary>With the mover: a placement has happened when the game shows the body this near it, m.</summary>
+    private const float PlacedM = 1f;
+    /// <summary>[guess] Longest flight, ms: the highest launch pad's is about 3 s.</summary>
+    private const float LongestFlightMs = 6000f;
+
+    /// <summary>
+    /// With the mover: a standing bot the game has off the mesh (a roof, a ledge the mesh leaves out, under the map) is
+    /// put back where it last stood on it, by a placement the host carries out (MOVE_PLACE): after
+    /// <see cref="OffMeshPlaceMs"/>, or <see cref="NothingBelowPlaceMs"/> with no floor at all within 8 m below. A
+    /// moment off it is left alone (a crate, a gap the mesh is coarse over).
+    /// </summary>
+    private void KeepNearMesh(BridgeBot bot)
+    {
+        if (bot.InAir || _map.Nav is not { } nav)
+        {
+            bot.OffMeshMs = 0;
+            return;
+        }
+        if (bot.Polygon != 0)
+        {
+            bot.LastGood = new Vector3(bot.Position, bot.Height);
+            bot.LastGoodPolygon = bot.Polygon;
+            bot.OffMeshMs = 0;
+            return;
+        }
+        bot.OffMeshMs += Dt * 1000;
+        bool nothingBelow = !nav.Floor(new Vector3(bot.Position, bot.Height), out _, out _, across: 1f, below: 8f, above: 0.6f);
+        // On its way down to a floor (off a ledge): that is no place it is stuck in.
+        if (!nothingBelow && bot.Moved.Z < -1.5f && bot.AirMs < LongestFallMs)
+        {
+            bot.OffMeshMs = MathF.Min(bot.OffMeshMs, OffMeshPlaceMs / 2);
+            return;
+        }
+        float offMs = bot.OffMeshMs;
+        Vector2 off = bot.Position;
+        if ((offMs >= OffMeshPlaceMs || (nothingBelow && offMs >= NothingBelowPlaceMs)) && bot.ReturnToLastGood()
+            && bot.PutBack % 10 == 1)
+            Log?.Invoke($"{bot.Name}: off the mesh at ({off.X:0.0}, {off.Y:0.0}) for {offMs:0} ms" +
+                $"{(nothingBelow ? " with no floor below" : "")}; placed back where it last stood (put back {bot.PutBack})");
+    }
+
+    /// <summary>With the mover: the game's height changing less than this a tick (m) is standing still [guess].</summary>
+    private const float StillM = 0.01f;
+    /// <summary>With the mover: ticks still, coming down, that end a flight [guess: 0.1 s].</summary>
+    private const int LandTicks = 3;
+    /// <summary>With the mover: how long a standing bot may be off the mesh before it is placed back, ms [guess].</summary>
+    private const float OffMeshPlaceMs = 800f;
+    /// <summary>With the mover: a fall longer than this is put back like any other body off the mesh, ms [guess].</summary>
+    private const float LongestFallMs = 2000f;
+    /// <summary>With the mover: the same with no floor at all within 8 m below it, ms [guess].</summary>
+    private const float NothingBelowPlaceMs = 200f;
+    /// <summary>With the mover: longest a placement is asked for, ms, before the bot goes on from where the game has it.</summary>
+    public const int PlaceHoldMs = 600;
 
     /// <summary>
     /// The game put a living bot somewhere it was not sent (pushed out of something, a teleport): the body goes on
@@ -636,7 +893,10 @@ public sealed class Match : IDisposable, IBridgeHost
         Vector3 floor = default;
         bool onFloor = _map.Nav is { } nav && nav.Floor(feet, out bot.Polygon, out floor, across: 0.5f, below: 0.6f, above: 0.6f);
         if (onFloor)
+        {
+            bot.Position = new Vector2(floor.X, floor.Y);
             bot.Height = floor.Z;
+        }
         else if (_map.Nav is { } nav2 && !nav2.Floor(feet, out _, out _, across: 0.5f, below: 8f, above: 0.05f) && bot.ReturnToLastGood())
         {
             // Pushed somewhere with no floor under it (into a wall, over the level's edge): not followed into the
@@ -689,6 +949,13 @@ public sealed class Match : IDisposable, IBridgeHost
     {
         bot.Alive = true;
         bot.LastGoodPolygon = 0;
+        bot.PlacePending = false;
+        bot.FollowFromMs = 0;
+        bot.OffMeshMs = 0;
+        bot.KickTicks = 0;
+        bot.SentVelocity = default;
+        bot.GameZ = there.Z;
+        bot.ClearTrack();
         bot.InMag = -1;
         bot.Reserve = -1;
         bot.InAir = false;
@@ -699,10 +966,15 @@ public sealed class Match : IDisposable, IBridgeHost
         bot.Yaw = _space.Space.BrainYaw(rot);
         bot.Pitch = 0;
         // The game's position is the object's, some way above the feet: the gap to the floor under it, measured here.
+        float? rawLift = null;
         if (_map.Nav is { } nav && nav.Floor(there, out bot.Polygon, out Vector3 floor, across: 1f, below: 3f, above: 0.5f))
         {
+            bot.Position = new Vector2(floor.X, floor.Y);
             bot.Height = floor.Z;
-            bot.Lift = there.Z - floor.Z;
+            rawLift = there.Z - floor.Z;
+            bot.Lift = StabilizeLift(_measuredLifts, rawLift.Value);
+            bot.LastGood = floor;
+            bot.LastGoodPolygon = bot.Polygon;
         }
         else
         {
@@ -710,9 +982,47 @@ public sealed class Match : IDisposable, IBridgeHost
             bot.Height = there.Z;
             bot.Lift = 0;
         }
+        if (_space.Mover)
+        {
+            // The mover stands a body with its middle this far over the floor, as the game's own players stand (measured
+            // 2026-12-22: 100 cm on six maps' collision); the gap to the mesh's floor is up to 0.3 m off it.
+            bot.Lift = _space.MoverHalf;
+            bot.Position = new Vector2(there.X, there.Y);
+            if (bot.Polygon == 0)
+            {
+                bot.Height = there.Z - bot.Lift;
+                // Spawned off the mesh: the nearest floor is where it goes if it does not get onto it by itself.
+                if (_map.Nav is { } wide && wide.Floor(there, out long nearPolygon, out Vector3 near, across: 4f, below: 6f, above: 2f))
+                {
+                    bot.LastGood = near;
+                    bot.LastGoodPolygon = nearPolygon;
+                }
+            }
+        }
         bot.Sent = there;
         _adapter.OnPlaced(bot);
-        Log?.Invoke($"{bot.Name} alive at ({there.X:0.0}, {there.Y:0.0}, {there.Z:0.0}) m, feet {bot.Lift:0.00} m below, polygon {bot.Polygon}");
+        string rawNote = rawLift is { } rl && MathF.Abs(bot.Lift - rl) > 1e-3f ? $" (raw {rl:0.00} m)" : "";
+        Log?.Invoke($"{bot.Name} alive at ({there.X:0.0}, {there.Y:0.0}, {there.Z:0.0}) m, feet {bot.Lift:0.00} m{rawNote} below, polygon {bot.Polygon}");
+    }
+
+    /// <summary>
+    /// Stabilizes a spawn's measured height-to-floor against recent spawn lifts in this match so ±0.20 m
+    /// navmesh voxel quantization at an uneven spawn does not leave a bot floating or sunk in the floor.
+    /// </summary>
+    public static float StabilizeLift(List<float> samples, float rawLift)
+    {
+        if (rawLift is >= 0.3f and <= 1.5f)
+        {
+            if (samples.Count >= 64)
+                samples.RemoveAt(0);
+            samples.Add(rawLift);
+        }
+        if (samples.Count < 3)
+            return rawLift;
+        float[] sorted = [.. samples];
+        Array.Sort(sorted);
+        float median = sorted[sorted.Length / 2];
+        return Math.Clamp(rawLift, median - 0.08f, median + 0.08f);
     }
 
     private void Turn(BridgeBot bot) => _motor.StepLook(ref bot.Yaw, ref bot.Pitch, bot.LookX, bot.LookY, Dt);
@@ -727,6 +1037,7 @@ public sealed class Match : IDisposable, IBridgeHost
             (bot.Held & _bitSprint) != 0,
             bot.Crouched, bot.Prone, bot.Aiming,
             out bot.Sprinting);
+        wanted *= bot.Sprinting ? bot.SprintPace : bot.RunPace;
         // A flight under way (the adapter's: a jump, a launch).
         if (bot.InAir && _adapter.Traverse(bot, wanted, bot.Position))
             return;
@@ -735,21 +1046,44 @@ public sealed class Match : IDisposable, IBridgeHost
         if (_map.Nav is { } nav && bot.Polygon != 0)
         {
             // A flight starting here (the adapter's jump links).
-            if (_adapter.Traverse(bot, wanted, target))
+            if (bot.DropTo is null && _adapter.Traverse(bot, wanted, target))
                 return;
+            Vector2 was = bot.Position;
             _motor.WalkOnMesh(nav, ref bot.Position, ref bot.Velocity, ref bot.Height, ref bot.FallSpeed, ref bot.Polygon, target, Dt);
+            // A body a little off the mesh is snapped onto it, and the motor takes that as its speed (up to 0.5 m in a tick):
+            // a launch pad under it then kept a share of that and threw it out of the level at 26 m/s (offline 2026-12-22).
+            float top = _profile.Move.SprintMS * MathF.Max(1f, bot.SprintPace) * 1.05f;
+            if (_space.Mover && bot.Velocity.Length() > top)
+                bot.Velocity *= top / bot.Velocity.Length();
+            // The motor took a drop link: with the mover the body walks off the edge itself, and the host drops it.
+            if (_space.Mover && bot.DropTo is null && Vector2.Distance(bot.Position, was) > Vector2.Distance(target, was) + 0.15f)
+            {
+                bot.DropTo = new Vector3(bot.Position, bot.Height);
+                bot.DropFrom = new Vector3(was, bot.GameZ - bot.Lift);
+                bot.DropSinceMs = _clock.ElapsedMilliseconds;
+                bot.Position = was;
+            }
             _adapter.AfterWalk(bot);
+            return;
+        }
+        if (_space.Mover)
+        {
+            // Off the mesh: KeepInside leads it back, or the host drops it; the grid knows no walls or floors up here.
+            bot.Position = target;
             return;
         }
         _motor.WalkOnGrid(_map, ref bot.Position, ref bot.Velocity, ref bot.Height, ref bot.FallSpeed, target, Dt);
     }
+
+    /// <summary>How far above its feet a body's position is, as the bots standing now show; 0 while none does.</summary>
+    private float LiftOfBots() => _bots.FirstOrDefault(b => b.Lift > 0)?.Lift ?? 0;
 
     private Vector3 BrainPositionOf(PlayerRecord p)
     {
         BridgeBot? bot = p.IsSeat ? _bots.Find(b => b.Seat == p.Client) : null;
         if (bot is { Alive: true } && p.Id == bot.Entity)
             return new Vector3(bot.Position, bot.Height);
-        float lift = _bots.FirstOrDefault(b => b.Lift > 0)?.Lift ?? 0;
+        float lift = LiftOfBots();
         Vector3 at = _space.ToBrain(p.Pos);
         return new Vector3(at.X, at.Y, at.Z - lift);
     }
@@ -759,23 +1093,30 @@ public sealed class Match : IDisposable, IBridgeHost
         if (_world.Length == 0)
             return;
         _recentShots.RemoveAll(s => now - s.Ms > 500);
-        float eyeOffset = _space.EyeHeight / _space.UnitsPerMetre;
+        float eyeOffset = _space.EyeAbove(LiftOfBots());
 
         // Pass 1: explicit human firing/ammo-drop shot events.
         foreach (PlayerRecord p in _world)
         {
             if (p.IsSeat || p.State != _space.AliveState)
                 continue;
+            bool known = _prevEntities.TryGetValue(p.Id, out EntitySnapshot prev);
             bool fired = p.Firing != 0
-                || (_prevEntities.TryGetValue(p.Id, out EntitySnapshot prev) && prev.Alive && p.Weapon == prev.Weapon && prev.Ammo > 0 && p.Ammo < prev.Ammo);
+                || (known && prev.Alive && p.Weapon == prev.Weapon && prev.Ammo > 0 && p.Ammo < prev.Ammo)
+                // World field "fired_at": the game's own time of the player's last shot moved on since the last frame.
+                || (known && p.FiredAt > prev.FiredAt);
             if (!fired)
                 continue;
             Vector3 pos = BrainPositionOf(p);
             Vector3 eye = pos + new Vector3(0, 0, eyeOffset);
-            float yaw = _space.Space.BrainYaw(p.Rot), pitch = _space.Space.BrainPitch(p.Rot), flat = MathF.Cos(pitch);
+            float yaw = _space.Space.BrainYaw(p.Rot), pitch = _space.PitchOf(p), flat = MathF.Cos(pitch);
             Vector3 aim = new(MathF.Cos(yaw) * flat, MathF.Sin(yaw) * flat, MathF.Sin(pitch));
             _events.Add(new EventRecord { Kind = EventKind.Shot, A = p.Id, X = eye.X, Y = eye.Y, Z = eye.Z });
             _recentShots.Add(new ShooterRay(p.Id, p.Team, eye, aim, now));
+            int heard = _humanShots[p.Id] = _humanShots.GetValueOrDefault(p.Id) + 1;
+            if (heard == 1 || heard % 25 == 0)
+                Log?.Invoke($"person 0x{p.Id:x8} (team {p.Team}) fired at ({eye.X:F1}, {eye.Y:F1}, {eye.Z:F1}): shot event {heard}"
+                    + (p.FiredAt > 0 ? $", game time {p.FiredAt:F2}" : ""));
         }
 
         // Pass 2: health drops -> Damage, alive -> dead transitions -> Death.
@@ -785,7 +1126,7 @@ public sealed class Match : IDisposable, IBridgeHost
             present.Add(p.Id);
             bool alive = p.State == _space.AliveState;
             Vector3 pos = BrainPositionOf(p);
-            float yaw = _space.Space.BrainYaw(p.Rot), pitch = _space.Space.BrainPitch(p.Rot);
+            float yaw = _space.Space.BrainYaw(p.Rot), pitch = _space.PitchOf(p);
             if (_prevEntities.TryGetValue(p.Id, out EntitySnapshot prev) && prev.Alive)
             {
                 float currentHp = alive ? p.Hp : MathF.Max(p.Hp, 0);
@@ -821,11 +1162,13 @@ public sealed class Match : IDisposable, IBridgeHost
                         Y = pos.Y,
                         Z = pos.Z,
                     });
+                    if (_race is not null)
+                        _events.AddRange(_race.Died(p.Team, _teams.Ids));
                     _lastDamagedBy.Remove(p.Id);
                     _humanVelocity.Remove(p.Id);
                 }
             }
-            _prevEntities[p.Id] = new EntitySnapshot(alive, p.Hp, p.HpMax, pos, yaw, pitch, p.Team, p.Weapon, p.Ammo);
+            _prevEntities[p.Id] = new EntitySnapshot(alive, p.Hp, p.HpMax, pos, yaw, pitch, p.Team, p.Weapon, p.Ammo, p.FiredAt);
         }
         foreach (uint gone in _prevEntities.Keys.Where(id => !present.Contains(id)).ToList())
             _prevEntities.Remove(gone);
@@ -857,7 +1200,7 @@ public sealed class Match : IDisposable, IBridgeHost
         if (bestId == 0)
         {
             // [guess] Fallback when the world snapshot has no explicit firing/ammo field: an alive enemy facing the victim within 80 m.
-            float eyeOffset = _space.EyeHeight / _space.UnitsPerMetre;
+            float eyeOffset = _space.EyeAbove(LiftOfBots());
             foreach (PlayerRecord other in _world)
             {
                 if (other.Id == victim.Id || other.Team == victim.Team || other.State != _space.AliveState)
@@ -868,7 +1211,7 @@ public sealed class Match : IDisposable, IBridgeHost
                 float dist = toVictim.Length();
                 if (dist < 0.05f || dist > 80f)
                     continue;
-                float yaw = _space.Space.BrainYaw(other.Rot), pitch = _space.Space.BrainPitch(other.Rot), flat = MathF.Cos(pitch);
+                float yaw = _space.Space.BrainYaw(other.Rot), pitch = _space.PitchOf(other), flat = MathF.Cos(pitch);
                 Vector3 aim = new(MathF.Cos(yaw) * flat, MathF.Sin(yaw) * flat, MathF.Sin(pitch));
                 float dot = Vector3.Dot(aim, toVictim / dist);
                 if (dot > 0.85f && dot > bestScore)
@@ -894,6 +1237,22 @@ public sealed class Match : IDisposable, IBridgeHost
         }
         return bestId;
     }
+
+    /// <summary>
+    /// A person: a client with a network connection. A dead bot's body loses its client once the bot has a new one, and
+    /// then looks like neither: the brain was told of a person lying there, watching (2026-12-22).
+    /// </summary>
+    private bool IsPerson(in PlayerRecord p)
+    {
+        if (p.IsSeat)
+            _seatBodies.Add(p.Id);
+        else if (p.Net != 0)
+            _seatBodies.Remove(p.Id); // a record's id is its address: used again for a person
+        return !p.IsSeat && !_seatBodies.Contains(p.Id) && (p.Net != 0 || p.State == _space.AliveState);
+    }
+
+    /// <summary>Player records that were a seat's at some time this match.</summary>
+    private readonly HashSet<uint> _seatBodies = [];
 
     private void Fill(ObserveFrame frame, long now)
     {
@@ -949,17 +1308,16 @@ public sealed class Match : IDisposable, IBridgeHost
             {
                 Vector3 at = _space.ToBrain(p.Pos);
                 // Feet: the record is the object's position; a person's is taken as a bot's measured lift, if any.
-                float lift = _bots.FirstOrDefault(b => b.Lift > 0)?.Lift ?? 0;
+                float lift = LiftOfBots();
                 e.X = at.X;
                 e.Y = at.Y;
                 e.Z = at.Z - lift;
                 e.Yaw = _space.Space.BrainYaw(p.Rot);
-                // [guess] A game's object rotation may be yaw-only (pitch then reads 0); BrainPitch extracts pitch if present.
-                e.Pitch = _space.Space.BrainPitch(p.Rot);
+                e.Pitch = _space.PitchOf(p);
                 // A person's stance, where the game reports it and the adapter declares the verb.
                 if (alive && _bitCrouch != 0 && p.Crouched != 0)
                     e.Flags |= EntityFlags.Crouched;
-                if (!p.IsSeat)
+                if (IsPerson(p))
                 {
                     e.Flags |= EntityFlags.Human;
                     Vector2 velocity = _humanVelocity.Update(p.Id, at, now, alive);

@@ -27,6 +27,8 @@ public sealed class BridgeBot(int slot, string name, byte team)
     public bool Sprinting;
     /// <summary>In a flight the adapter runs (a jump, a launch), and its speed up, m/s.</summary>
     public bool InAir;
+    /// <summary>How much faster than the profile's player it runs and sprints (the adapter's: a movement gadget).</summary>
+    public float RunPace = 1f, SprintPace = 1f;
     public float VZ;
     /// <summary>Stance the adapter reports to the brain (when its game has the verbs).</summary>
     public bool Crouched, Prone, Aiming;
@@ -46,6 +48,68 @@ public sealed class BridgeBot(int slot, string name, byte team)
     public Vector3 LastGood;
     public long LastGoodPolygon;
     public int PutBack;
+    /// <summary>
+    /// With the host's mover (game.json bridge "mover"): the body follows where the game has it, so a put-back only
+    /// happens if the player updates place it (seat message op 10, MOVE_PLACE). Set by <see cref="ReturnToLastGood"/>;
+    /// every update carries it until the game shows the body there (an update can be lost).
+    /// </summary>
+    public bool PlacePending;
+    /// <summary>With the mover: the game's height last tick (brain space), ticks it hasn't moved up or down, and how
+    /// long the body has been off the mesh while standing (ms).</summary>
+    public float GameZ;
+    public int StillTicks, NearFloorTicks;
+    public float OffMeshMs;
+    /// <summary>With the mover: after a placement, the game's copy still shows the old spot for some frames; the body
+    /// is not made to follow it before this time (host clock, ms).</summary>
+    public long FollowFromMs;
+    /// <summary>With the mover: a flight just started (the adapter's jump or launch); its upward speed goes to the host
+    /// once, as a jump from the ground, and the host's gravity flies it from there.</summary>
+    public bool FlightKick
+    {
+        get => KickTicks > 0;
+        set => (KickTicks, KickSpeed) = value ? (KickRepeat, VZ) : (0, 0);
+    }
+    /// <summary>The kick goes in this many updates (one may be lost; the host takes only the first, on the ground).</summary>
+    public const int KickRepeat = 4;
+    public int KickTicks;
+    public float KickSpeed;
+    /// <summary>With the mover: the velocity the last update asked for (kept on the mesh), and the one the body really
+    /// had over the last moments (m/s, brain space; what its animation shows).</summary>
+    public Vector2 SentVelocity;
+    public Vector3 Moved;
+    /// <summary>With the mover: the way off an edge it is dropping along (the link's far end) and since when.</summary>
+    public Vector3? DropTo;
+    /// <summary>Where it stood when it took that link: the way over the edge, and the height it has to come down from.</summary>
+    public Vector3 DropFrom;
+    public long DropSinceMs;
+    /// <summary>How long it has been in the air (a flight or a fall), ms.</summary>
+    public float AirMs;
+    /// <summary>A shot went this tick (its animation).</summary>
+    public bool ShotNow;
+
+    private readonly (Vector3 At, long Ms)[] _track = new (Vector3, long)[8];
+    private int _trackNext;
+
+    /// <summary>Notes where the body is now: <see cref="Moved"/> is its speed over the last 150 ms or so.</summary>
+    public void Track(Vector3 at, long ms)
+    {
+        _track[_trackNext] = (at, ms);
+        _trackNext = (_trackNext + 1) % _track.Length;
+        (Vector3 At, long Ms) old = (at, ms);
+        foreach ((Vector3 At, long Ms) t in _track)
+            if (t.Ms != 0 && ms - t.Ms <= 170 && t.Ms < old.Ms)
+                old = t;
+        Moved = ms - old.Ms >= 60 ? (at - old.At) * (1000f / (ms - old.Ms)) : Moved;
+    }
+
+    /// <summary>Forgets it (a new body, a placement).</summary>
+    public void ClearTrack()
+    {
+        Array.Clear(_track);
+        Moved = default;
+        AirMs = 0;
+        DropTo = null;
+    }
 
     /// <summary>Puts the body back where it last stood on the mesh; false when it has not stood on it yet.</summary>
     public bool ReturnToLastGood()
@@ -60,13 +124,17 @@ public sealed class BridgeBot(int slot, string name, byte team)
         VZ = 0;
         FallSpeed = 0;
         PutBack++;
+        PlacePending = true;
+        OffMeshMs = 0;
+        ClearTrack();
+        KickTicks = 0;
         return true;
     }
     /// <summary>The game adapter's own per-bot state.</summary>
     public object? GameState;
 
     /// <summary>Positions sent lately (brain space) and when, to tell the game's lag from a move by the game.</summary>
-    private readonly (Vector3 At, long Ms)[] _sent = new (Vector3, long)[32];
+    private readonly (Vector3 At, long Ms)[] _sent = new (Vector3, long)[48];
     private int _sentNext;
 
     public void Remember(Vector3 at, long ms)

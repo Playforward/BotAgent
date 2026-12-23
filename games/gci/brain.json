@@ -1,0 +1,26 @@
+{
+  // How Gotham City Impostors is played, for the brain (BotBrain.Host --tuning): it overrides BotBrain's own numbers for
+  // the title "gci" only. The brain's defaults are for big maps; here the nearest enemy is about 15 m away.
+  // All [guess], set against the person's own numbers in the live matches of 2026-12-23
+  // (BotBrain/iteration/sims/pace-2026-12-23). What each does: BotBrain.Core/PaceTuning.cs and TuningProfile.cs.
+  "titles": {
+    "gci": {
+      "pace": {
+        "careful_enemy_m": 9, "careful_contact_m": 0, "careful_suppression": 5, "close_in_m": 7,
+        "own_pace_min": 0.9, "sprint_length": 1.6, "sprint_rest": 0.5, "sprint_pass_up": 0.25,
+        "corner_min": 0.85, "run_corners": true, "eyes_ahead": true, "stops": 0.3, "beats": 0.3, "top_up_share": 0.45,
+        "fight_pace_min": 0.8, "strafe_min": 0.88, "chase_from": 0.3,
+        "reaction": 0.6, "aim_time": 0.65, "trigger_ease": 1.7,
+        "herd": 0.25, "spread_m": 18, "flank_shared": true, "flank_from_m": 14, "room": 1.4, "overtakes": true,
+        "run_hop_s": 7, "fight_hop_s": 4
+      },
+      // No shots from half the map away with a shotgun good to 22 m (RulerTuning.cs).
+      "rulers": { "fire_reach": 1.5 },
+      "combat": { "engage_hold_base": 0.6, "engage_hold_aggression": 0.6, "suppression_pinned": 7 },
+      "objectives": { "squad_size": 2 },
+      "social": { "party_start_chance": 0.08, "company": { "enabled": false } },
+      "individuality": { "steadiness": { "plant_m": 45, "long_m": 35 } },
+      "archetypes": { "shares": { "rusher": 0.2, "duelist": 0.15, "flanker": 0.18, "breacher": 0.1, "menace": 0.08, "wildcard": 0.1, "casual": 0.09, "medic": 0.04, "gearhead": 0.02, "camper": 0.04 } }
+    }
+  }
+}

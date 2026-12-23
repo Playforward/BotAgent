@@ -11,19 +11,27 @@ field weapon) and sets what it owns: the primary of the grid it serializes (the 
 seat+0xa8 loadout the seat's own, as the host's setter does), its secondary, and Unarmed; an equip (129) takes only an owned weapon;
 shots (133) are counted with their aim and perturb byte and spend the weapon's ammo (weapons.json "ammo"); the
 level's care stations (games/gci/supply.json) refill a seat standing in one as the host does; reloads (152) are counted. Prints each seat's distance walked, info and shots at the end.
-The person stands still.
+The person stands still; with --fire it fires every so many seconds, as the host records it (world field fired_at, the
+game time of the last shot). World records are packed field by field from game.json "world" (the same layout rules as
+tools/build.py), so a field added there is sent, as 0 unless this tool knows it.
 """
 import argparse
 import collections
+import ctypes
 import random
 import json
 import os
 import math
 import socket
 import struct
+import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build import world_layout  # noqa: E402  (the agent's own layout rules)
+
 MAGIC, VERSION = 0x42414754, 2
+FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h', 'u32': 'I', 's32': 'i', 'f32': 'f', 'f64': 'd'}
 
 
 def main():
@@ -32,23 +40,49 @@ def main():
     ap.add_argument('--bridge', default='127.0.0.1:31400')
     ap.add_argument('--seconds', type=float, default=60)
     ap.add_argument('--lift', type=float, default=1.0, help='object height above the spawn point, metres')
+    ap.add_argument('--mover', action='store_true', help='answer seat message op 10 as an agent with the host mover '
+                    'does (runtime/mover.c): from where the seat is, by velocity x dt, gravity 1800 cm/s2, a jump only from '
+                    'the ground, a flat floor at the height it spawned at, MOVE_PLACE puts it at the fallback; without '
+                    'it, op 10 writes the fallback (an agent without a mover)')
+    ap.add_argument('--world', metavar='SO', help='answer op 10 with the real runtime/mover.c against the level\'s own collision '
+                    '(tools/worldsim.sh builds SO; the level\'s .soup is read from beside the points file), and let the object '
+                    'trail each update as the host does. Prints how the bodies kept to the level')
+    ap.add_argument('--trace', metavar='CSV', help='with --world: write every seat\'s body each 5th frame (s, seat, x, y, z in cm, '
+                    'height over the floor, lower and upper animation)')
+    ap.add_argument('--seed', type=int, help='seed for losses')
     ap.add_argument('--lag', type=int, default=0, help='report each player position this many frames late, as the game '
                     'does (its copy trails what the bridge sent)')
-    ap.add_argument('--deaths', type=float, default=0, help='every this many seconds one seat dies as in the game: its '
-                    'record stays in the list as a dead body (state 2) and 2 s later a new record (new id) comes alive '
-                    'at a spawn, after it in the list')
+    ap.add_argument('--deaths', type=float, default=0, help='every this many seconds one seat dies as in the game '
+                    '(live 2026-12-23): its record goes to state 3 beside a dead body of its own (state 2, new id), and 2 s '
+                    'later the same record, the same id, comes alive at a spawn, for a moment with no weapon')
     ap.add_argument('--loss', type=float, default=0, help='drop this share of the bridge\'s packets and of the acks, '
                     'as a lossy network would (reliable messages must still all arrive, once, in order)')
     ap.add_argument('--end-after', type=float, default=0, help='the match ends this many seconds in: the host\'s game '
                     'state (peeked through game.json bridge "playing") goes from 6 to 9, and every seat message after '
                     'that is counted as sent during the end of the match')
+    ap.add_argument('--fire', type=float, default=0, help='the person fires every this many seconds: its world field '
+                    'fired_at becomes the game time (seconds since the start) of that shot, as the host\'s fire path '
+                    'writes player +0x9a0')
     ap.add_argument('--person-weapon', type=int, default=13, help='arsenal index of the weapon the person holds (36 = '
                     'Unarmed, as live 2026-12-10)')
     ap.add_argument('--grid', default='00000000000200000000000000000000'[:30], help='the host\'s loadout grid, 15 bytes hex '
                     '(slot s: entry s, configuration 5+s); default primary AssaultRifle configuration 2 = index 13')
     a = ap.parse_args()
+    random.seed(a.seed)
+    sim = None
+    if a.world:
+        sim = ctypes.CDLL(os.path.abspath(a.world))
+        sim.ws_step.argtypes = [ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p]
+        sim.ws_object.restype = ctypes.c_float
+        n = sim.ws_load((a.points.replace('.points.json', '') + '.soup').encode())
+        if n <= 0:
+            sys.exit(f'--world: no level collision beside {a.points} ({n})')
+    F3 = ctypes.c_float * 3
+    trace = open(a.trace, 'w') if a.trace else None
     gdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'games', 'gci')
-    gj = json.load(open(os.path.join(gdir, 'game.json')))['bridge']
+    gfull = json.load(open(os.path.join(gdir, 'game.json')))
+    gj = gfull['bridge']
+    wlayout, rec_size = world_layout(gfull['world'])
     table = json.load(open(os.path.join(gdir, 'weapons.json')))
     wnames = table['weapons']
     ammo_of = table.get('ammo') or [None] * len(wnames)
@@ -102,7 +136,7 @@ def main():
 
     def seat_message(d, base, seat, nops, now):
         """One seat message's operations from offset base: what a game's server would do with it."""
-        o, datas, anims, mid, ops, bitvals, ops_src = base, [], [], None, [], [], []
+        o, datas, anims, mid, ops, bitvals, ops_src, rot = base, [], [], None, [], [], [], None
         for _ in range(nops):
             op, n, arg = d[o], d[o + 1], struct.unpack_from('>H', d, o + 2)[0]
             ops.append(op)
@@ -131,6 +165,8 @@ def main():
                 datas.append(d[o + 4:o + 4 + nb])
                 o += 4 + ((nb + 3) & ~3)
             elif op == 3:
+                if rot is None:
+                    rot = list(struct.unpack_from('>4f', d, o + 4))
                 o += 20
             elif op == 4:
                 name = d[o + 4:].split(b'\0')[0]
@@ -138,6 +174,41 @@ def main():
                 o += 4 + ((len(name) + 1 + 3) & ~3)
             elif op == 5:
                 o += 4
+            elif op == 10:  # move: as an agent without the mover, the fallback position and the velocity as sent
+                fb = list(struct.unpack_from('>3f', d, o + 4))
+                vel = list(struct.unpack_from('>3f', d, o + 16))
+                dt = struct.unpack_from('>f', d, o + 28)[0]
+                out = fb
+                me = next((p for p in players if p['client'] == seat and p['state'] == 1), None)  # not its dead body
+                if sim and me is not None and dt > 0 and me['state'] == 1:
+                    buf, res = (ctypes.c_float * 7)(*fb, *vel, dt), (ctypes.c_float * 6)()
+                    sim.ws_step(seat, buf, n, res)
+                    out = list(res[:3])
+                    if n & 8:
+                        stats['places'] = stats.get('places', 0) + 1
+                    stats['mover_steps'] = stats.get('mover_steps', 0) + 1
+                elif a.mover and me is not None and dt > 0:
+                    m = me.setdefault('mover', {'vy': 0.0, 'ground': True, 'floor': me['pos'][1]})
+                    if n & 8:  # MOVE_PLACE
+                        m.update(vy=0.0, ground=True)
+                        stats['places'] = stats.get('places', 0) + 1
+                    else:
+                        cur = me['pos']
+                        if m['ground']:
+                            m['vy'] = vel[1] if vel[1] > 0 else 0.0
+                        else:
+                            m['vy'] -= 1800.0 * dt
+                        y = cur[1] + m['vy'] * dt
+                        m['ground'] = y <= m['floor']
+                        if m['ground']:
+                            y, m['vy'] = m['floor'], 0.0
+                        out = [cur[0] + vel[0] * dt, y, cur[2] + vel[2] * dt]
+                        me['top'] = max(me.get('top', y), y)
+                    stats['mover_steps'] = stats.get('mover_steps', 0) + 1
+                datas.append(struct.pack('>3f', *out))
+                datas.append(d[o + 16:o + 28])
+                stats['moves'] = stats.get('moves', 0) + 1
+                o += 32
             else:
                 print('bad op', op, flush=True)
                 break
@@ -145,6 +216,8 @@ def main():
             for p in players:
                 if p['client'] == seat:
                     p['info'] = p.get('info', 0) + 1
+                    if p['state'] == 1 and p.get('life'):  # put on a living body in a later life: a new model mid-step
+                        stats['late_loadouts'] = stats.get('late_loadouts', 0) + 1
                     p.setdefault('weapon', REC(DEFAULT))
                     p['info_ops'] = ops
                     own = bool(ops_src) and ops_src[0] & 0x8000 and 0x368 in p.get('gcd', {})
@@ -180,10 +253,10 @@ def main():
                     # As CWeapon::Fire: nothing is fired once the weapon's ammo total (spawn amount) is spent.
                     slot = (p.get('weapon', 0) - 0x30a30000) // 0x88 if p.get('weapon') else None
                     if slot is not None and 0 <= slot < len(ammo_of) and ammo_of[slot]:
-                        left = p.setdefault('ammo_left', {}).get((p['id'], slot), ammo_of[slot][0])
+                        left = p.setdefault('ammo_left', {}).get((p.get('life', 0), slot), ammo_of[slot][0])
                         if left <= 0:
                             p['shots_dry'] = p.get('shots_dry', 0) + 1
-                        p['ammo_left'][(p['id'], slot)] = left - 1
+                        p['ammo_left'][(p.get('life', 0), slot)] = left - 1
                     if p.get('weapon') == REC(DEFAULT):
                         p['shots_unarmed'] = p.get('shots_unarmed', 0) + 1
                     p['aim_len'] = math.hypot(*aim)
@@ -194,9 +267,20 @@ def main():
             x, y, z = struct.unpack('>3f', datas[0])
             for p in players:
                 if p['client'] == seat and p['state'] == 1:
-                    walked[seat] = walked.get(seat, 0) + math.dist(p['pos'], (x, y, z))
-                    p['pos'] = [x, y, z]
+                    walked[seat] = walked.get(seat, 0) + math.dist(p.get('client_pos') or p['pos'], (x, y, z))
+                    p['client_pos'] = [x, y, z]
+                    if not sim:
+                        p['pos'] = [x, y, z]
+                    if rot and abs(math.hypot(*rot) - 1) < 0.01:
+                        p['view'] = rot
+                        yaw = 2 * math.atan2(rot[1], rot[3])
+                        p['rot'] = [0, math.sin(yaw / 2), 0, math.cos(yaw / 2)]  # the object turns, it does not tilt
                     p.setdefault('anims', set()).update(anims)
+                    if len(anims) == 2:
+                        p['anim_sends'] = p.get('anim_sends', 0) + 1
+                        if anims != p.get('anim_now'):
+                            p['anim_changes'] = p.get('anim_changes', 0) + 1
+                        p['anim_now'] = anims
 
     def receive(d, base, req, seat, nops, flags, now):
         """As the agent: a reliable message is acked, and a repeat of one seen lately is not run again."""
@@ -213,8 +297,25 @@ def main():
             last_reliable[seat] = req
         seat_message(d, base, seat, nops, now)
 
+    bodies = collections.defaultdict(lambda: dict(frames=0, out=0, high=0, sky=0, sunk=0))
     t0 = time.monotonic()
     next_death, respawns, deaths, ids = (a.deaths or 1e9), [], 0, 0
+    next_fire, person_shots = (a.fire or 1e9), 0
+
+    def record(p):
+        """One world record from game.json "world": u32 id, then each field (unknown ones 0)."""
+        vals = {'state': p['state'], 'team': p['team'], 'pos': p['hist'][0], 'rot': p['rot'], 'hp': 100.0, 'hp_max': 100.0,
+                'client': p['client'], 'net': p['net'], 'weapon': p.get('weapon', 0), 'weapon_cached': p.get('cached', 0),
+                'weapon_slot': (p['cached'] - 0x30a30000) // 0x88 if p.get('cached') else 0,
+                'crouched': p.get('crouched', 0), 'fired_at': p.get('fired_at', 0.0),
+                'client_pos': p.get('client_pos') or p['pos'], 'view_rot': p.get('view') or p['rot']}
+        b = bytearray(rec_size)
+        struct.pack_into('>I', b, 0, p['id'])
+        for f, off, _ in wlayout:
+            c = f.get('count', 1)
+            v = vals.get(f['name'], [0] * c if c > 1 else 0)
+            struct.pack_into('>' + FMT[f['type']] * c, b, off, *(v if c > 1 else [v]))
+        return bytes(b)
     while time.monotonic() - t0 < a.seconds:
         now = time.monotonic()
         try:
@@ -283,17 +384,29 @@ def main():
             alive_seats = [p for p in players if p['client'] != 0x30001000 and p['state'] == 1]
             if alive_seats:
                 victim = alive_seats[deaths % len(alive_seats)]
-                victim['state'] = 2
+                victim['state'] = 3
                 deaths += 1
+                corpse = dict({k: v for k, v in victim.items() if k != 'hist'}, id=victim['client'] + 0x10 + deaths * 0x1000, state=2,
+                              corpse=True, ammo_left={})
+                players.insert(players.index(victim), corpse)  # before it in the list, the worse order for the bridge
                 respawns.append((now + 2.0, victim))
         for when, dead in [r for r in respawns if r[0] <= now]:
             respawns.remove((when, dead))
             ids += 1
             sp = spawns[dead['team']][ids % len(spawns[dead['team']])]
-            players.append(dict({k: v for k, v in dead.items() if k != 'hist'}, id=dead['client'] + 0x10 + ids * 0x1000, state=1, pos=game(sp),
-                                weapon=REC(DEFAULT), cached=0))
-            p_new = players[-1]
+            players[:] = [p for p in players if not (p.get('corpse') and p['client'] == dead['client'])]
+            dead.pop('hist', None)
+            dead.update(state=1, pos=game(sp), weapon=0, cached=0, life=dead.get('life', 0) + 1, armed_at=now + 0.1)
+            p_new = dead
+            p_new.pop('client_pos', None)
+            if sim:
+                sim.ws_spawn(p_new['client'], F3(*p_new['pos']))
             p_new['respawned_at'] = list(p_new['pos'])
+        for p in players:
+            if p.get('armed_at') and now >= p['armed_at']:
+                p['armed_at'] = 0
+                own = primary_of(p['gcd'][0x368]) if 0x368 in p.get('gcd', {}) else None
+                p['weapon'] = REC(own if own is not None else DEFAULT)
         for item in [x for x in pending if x[0] <= now]:
             pending.remove(item)
             _, seat, team, name = item
@@ -301,6 +414,8 @@ def main():
             players.append(dict(id=seat + 0x10, state=1, team=team, pos=game(sp), rot=[0, 0, 0, 1], client=seat, net=0,
                                 name=name))
             start[seat] = list(players[-1]['pos'])
+            if sim:
+                sim.ws_spawn(seat, F3(*players[-1]['pos']))
         if stations and now >= next_care:
             # As the level's care stations: every update_ms, anyone within radius_cm gets its held weapon's refill.
             next_care = now + care['update_ms'] / 1000
@@ -310,12 +425,35 @@ def main():
                     continue
                 if not any(math.dist(p['pos'], st['pos']) <= care['radius_cm'] for st in stations):
                     continue
-                key = (p['id'], slot)
+                key = (p.get('life', 0), slot)
                 left = p.setdefault('ammo_left', {}).get(key, ammo_of[slot][0])
                 if left < ammo_of[slot][1]:
                     p['ammo_left'][key] = min(ammo_of[slot][1], left + refill_of[slot])
                     p['refills'] = p.get('refills', 0) + 1
+        if now - t0 >= next_fire:
+            next_fire += a.fire
+            if players[0]['state'] == 1:
+                players[0]['fired_at'] = now - t0
+                person_shots += 1
         frame += 1
+        if sim:
+            sim.ws_frame(33 if frame % 3 else 34)
+            for p in players[1:]:
+                if p['state'] != 1:
+                    continue
+                at = F3()
+                over = sim.ws_object(p['client'], at)
+                p['pos'] = list(at)
+                b = bodies[p['client']]
+                b['frames'] += 1
+                # Where a body has no business being: nothing under it (out of the level), high over any floor for longer
+                # than a jump or a pad takes, or its middle nearer a floor than a crouch allows (sunk into it).
+                b['out'] += over < 0
+                b['high'] = b['high'] + 1 if over > 250 else 0
+                b['sky'] += b['high'] > 90
+                b['sunk'] += 0 <= over < 60
+                if trace and frame % 5 == 0:
+                    trace.write(f"{now - t0:.2f},{p['name']},{at[0]:.0f},{at[1]:.0f},{at[2]:.0f},{over:.0f},{','.join(p.get('anim_now', ['', '']))}\n")
         if frame % 30 == 0:
             s.sendto(struct.pack('>IHHIIII', MAGIC, VERSION, 1, seq, frame, 0x01990de8, 0), bridge)
             seq += 1
@@ -323,17 +461,18 @@ def main():
             hist = p.setdefault('hist', [])
             hist.append(list(p['pos']))
             del hist[:-(a.lag + 1)]
-        body = b''.join(struct.pack('>IB3xB3x3f4fffIIIIH2xB3x', p['id'], p['state'], p['team'], *p['hist'][0], *p['rot'], 100.0,
-                                    100.0, p['client'], p['net'], p.get('weapon', 0), p.get('cached', 0), (p['cached'] - 0x30a30000) // 0x88 if p.get('cached') else 0,
-                                    p.get('crouched', 0)) for p in players)
-        s.sendto(struct.pack('>IHHIIHH', MAGIC, VERSION, 2, seq, frame, len(players), 72) + body, bridge)
+        body = b''.join(record(p) for p in players)
+        s.sendto(struct.pack('>IHHIIHH', MAGIC, VERSION, 2, seq, frame, len(players), rec_size) + body, bridge)
         seq += 1
         time.sleep(max(0, 1 / 30 - (time.monotonic() - now)))
     print(f"relay v2: {stats['batches']} batches, {stats['messages']} seat messages, {stats['reliable']} reliable run once, "
           f"{stats['repeats']} repeats skipped, {stats['out_of_order']} out of order, {stats['dropped']} packets and {stats['acks_dropped']} ack packets dropped", flush=True)
+    if a.fire:
+        print(f"person shots (fired_at moved on): {person_shots}", flush=True)
     if a.end_after:
         print(f"match ended at {a.end_after:.0f} s: {stats.get('after_end', 0)} seat message packets from 1 s after", flush=True)
     if deaths:
+        print(f"loadouts put on a living body after its first life: {stats.get('late_loadouts', 0)}")
         moved = [math.dist(p['respawned_at'], p['pos']) / 100 for p in players if 'respawned_at' in p and p['state'] == 1]
         print(f"{deaths} deaths; {len(moved)} respawned bodies, moved from their respawn point: "
               + ', '.join(f'{m:.1f}' for m in moved) + ' m')
@@ -355,6 +494,22 @@ def main():
           f"{sum(p.get('shots_unarmed', 0) for p in latest.values())}; shots with no ammo left (fire nothing): "
           f"{sum(p.get('shots_dry', 0) for p in players)}; care station refill updates: "
           f"{sum(p.get('refills', 0) for p in players)} ({len(stations)} stations)", flush=True)
+    if sim:
+        c, total = (ctypes.c_uint32 * 3)(), [0, 0, 0]
+        for seat in bodies:
+            sim.ws_counts(seat, c)
+            total = [x + y for x, y in zip(total, c)]
+        k = lambda n: sum(b[n] for b in bodies.values())
+        m = (ctypes.c_uint32 * 4)()
+        sim.ws_mover_counts(m)
+        print(f"BODIES {level}: {k('frames')} body frames; went through a surface {total[0]}, out of the level {k('out')} frames, hanging in the sky "
+              f"{k('sky')}, sunk in a floor {k('sunk')}, placements refused by the host {total[1]}, placement updates {total[2]}; walked "
+              f"{sum(walked.values()) / 100:.0f} m; animation changes {sum(p.get('anim_changes', 0) for p in latest.values())}, sent "
+              f"{sum(p.get('anim_sends', 0) for p in latest.values())}; rays a step {m[2] / max(m[0], 1):.1f}", flush=True)
+    if a.mover:
+        tops = [(p['top'] - p['mover']['floor']) / 100 for p in players if 'top' in p and 'mover' in p]
+        print(f"mover: {stats.get('mover_steps', 0)} steps, {stats.get('places', 0)} placements; highest above its floor: "
+              + (', '.join(f'{t:.1f}' for t in sorted(tops, reverse=True)[:12]) + ' m' if tops else '-'), flush=True)
 
 
 if __name__ == '__main__':

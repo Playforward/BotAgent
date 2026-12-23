@@ -43,7 +43,8 @@ declares, in order, each padded to 4 bytes. A field is either:
   argument, in the game's own code, and stores the result as `type`.
 
 `tools/build.py` generates the C that reads them, and `tools/probe.py` decodes records with the same layout rules
-(`world_layout` in build.py). At most (1400 − 20) / record_size records go in one message.
+(`world_layout` in build.py). At most (2560 − 20) / record_size records go in one message (1400 until 2026-12-22;
+IP splits the larger ones over two frames), living players first.
 
 ### 3 peek (bridge → agent) and 4 peek reply (agent → bridge), 20 bytes (+ data)
 
@@ -147,6 +148,7 @@ last 64) only once. The bridge sends seat messages in batches (type 11); the sam
 | 7 field | `u8 7, u8 n (1-32), u16 source` | WriteBits(the field at `source`: u8 if n <= 8, u16 if <= 16, else u32, n) |
 | 8 text | `u8 8, u8 method, u16 bytes (1-256), the text (padded to 4)` | a writer string method (`writer_methods[method]`, e.g. 8- or 16-bit text) on the text; the agent ends it with zeros |
 | 9 set | `u8 9, u8 0, u16 source, u16 bytes (1-64), u16 0, the bytes (padded to 4)` | copies the bytes into the seat's own client data at `source` (bit 15 must be set: the agent never writes the host player's data; `seat_source` checks it fits); writes nothing to the message |
+| 10 move | `u8 10, u8 flags, u16 0, 7 × f32 (raw bits): fallback position x, y, z, velocity x, y, z (game units/s), dt (s)` | writes position and velocity (raw, 96 bits each): with the game's `"mover"` (runtime/mover.c), moved from where the host has the seat's body by velocity × dt against the host's own physics world (walls, steps, gravity, landings, ceilings); without one, the fallback and the velocity as sent. Flags: 1 airborne (a flight the bridge runs: its vertical speed stands), 2 then write one bit, on the ground, 4 crouched (the crouched body's height), 8 place (put the body at the fallback, standing: a put-back; added 2026-12-17) |
 
 Ops 6-8 added 2026-12-08 (approved with "build it": bots' loadouts). A `source` is game data already in the host:
 bit 15 clear = the host player's client data, set = the seat's own; the low 15 bits are the offset (games/<game>:
@@ -158,6 +160,8 @@ struct op serialize the seat's own data after the bridge changed a few bytes of 
 bot's 15-byte loadout grid at GameClientData +0x368, then serializes the seat's loadout (+0xa8) with the game's writer,
 so the parts the bridge does not know (the costume) go out as the game names them. An older agent answers op 9 with
 status 3 (bad operation) and the message is not delivered.
+
+Op 10 added 2026-12-17 (owner: "start the playbook, then move on to actually building out the mover code"): the host-physics mover, docs/P2P-BOT-PLAYBOOK.md step 7. The bridge sends what the bot wants (a velocity), the host's physics decides where it goes; the game message is the same as before, so consoles see nothing new. The bridge sends it only with game.json bridge "mover" "enabled". An older agent answers op 10 with status 3.
 
 No answer on success. On failure: a seat reply (type 7) with op 9, `status` (1 not a seat, 2 no message, 3 bad
 operation, 4 no such animation, 5 no such value, 6 no such source) and `detail` = index of the failing operation. The whole packet must

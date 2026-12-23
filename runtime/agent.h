@@ -164,6 +164,16 @@ struct relay_ack {
  * (1-MSG_SET_MAX), u16 0, then the bytes padded to 4. Writes nothing to the message. */
 #define MSG_OP_SET 9
 #define MSG_SET_MAX 64
+/* The host-physics mover (added 2026-12-17; runtime/mover.c, docs/P2P-BOT-PLAYBOOK.md step 7). u8 op, u8 flags
+ * (MOVE_*), u16 0, then 7 f32 as raw bits: fallback position x, y, z, velocity x, y, z (game units/s: what the bot
+ * wants), dt (s). Writes position and velocity (raw, 96 bits each): with the game's "mover", moved from where the host
+ * has the seat's body against the host's own physics world; without it (or no world yet), the fallback position and
+ * the velocity as sent. With MOVE_GROUND_BIT, then one bit: on the ground. */
+#define MSG_OP_MOVE 10
+#define MOVE_AIRBORNE 1   /* in a flight the bridge runs (a jump, a launch): its vertical speed stands */
+#define MOVE_GROUND_BIT 2 /* write the on-ground bit after the velocity */
+#define MOVE_CROUCHED 4   /* the crouched body's height */
+#define MOVE_PLACE 8      /* put the body at the fallback position (a put-back, a teleport), standing; added 2026-12-17 */
 #define MSG_SOURCE_SEAT 0x8000u
 #define MSG_TEXT_MAX 256
 
@@ -217,6 +227,20 @@ struct ps3_sockaddr_in {
 
 #define AGENT_STATE_MAGIC 0x42414731u /* 'BAG1' */
 
+#define WORLD_MESSAGE_MAX 2580 /* tools/build.py WORLD_MTU and its header: over one Ethernet frame, IP splits it */
+#define MOVER_SEATS 24
+#define MOVER_CONSTANTS 24 /* 16 until 2026-12-22: tools/moverwatch.py finds the fields after it by this */
+/* One bot's mover state: vertical speed (f32 bits), on the ground, where the last step put it (f32 bits). */
+struct mover_seat {
+    u32 seat;
+    u32 frame;   /* agent frame of its last step */
+    u32 steps;
+    u32 blocked; /* steps a wall cut short */
+    u32 vy;
+    u32 ground;
+    u32 last[3];
+};
+
 struct agent_state {
     u32 magic;    /* AGENT_STATE_MAGIC once initialised */
     s32 sock;     /* UDP socket, or negative */
@@ -247,7 +271,48 @@ struct agent_state {
     u32 ack_count;
     u32 batches;                  /* batch packets read */
     u32 repeats;                  /* reliable requests seen before (acked again, not run) */
+    u32 human_dying_player;       /* CPlayerObj* of host player stuck in state 3 (PS_DYING) */
+    u32 human_dying_since;        /* frame when it was first observed in state 3 */
+    /* The mover (runtime/mover.c). Kept last so every offset above stays as tools and docs know it. */
+    struct mover_seat mover[MOVER_SEATS];
+    u32 mover_k[MOVER_CONSTANTS]; /* constants as raw f32 bits (mover_init) */
+    u32 mover_world;        /* the host's physics world this frame, 0 if not found */
+    u32 mover_world_frame;
+    u32 mover_frame_rays;   /* rays this frame (at most MOVER_MAX_RAYS, then fallbacks) */
+    u32 mover_moves;        /* steps moved by the mover */
+    u32 mover_fallbacks;    /* steps that wrote the bridge's fallback (no world, no body, too many rays) */
+    u32 mover_rays;
+    u32 mover_hits;
+    u32 mover_places;       /* steps that placed the body at the fallback (MOVE_PLACE) */
+    u32 mover_in[12] __attribute__((aligned(16)));  /* ray cast input (vectors want 16-byte alignment) */
+    u32 mover_out[20] __attribute__((aligned(16))); /* ray cast output */
+    /* Added 2026-12-22, by the index of mover[]: the server clock (ms) of the seat's last step, and the velocity it
+     * was given then (f32 bits), repeated when a second update arrives in the same server frame. */
+    u32 mover_ms[MOVER_SEATS];
+    u32 mover_vel[MOVER_SEATS][3];
+    u32 mover_undone;       /* steps whose way across a last ray found blocked, so the body stayed */
+    u32 mover_same_frame;   /* updates that came with no server time since the last one (no move, same velocity) */
+    u8 world_buf[WORLD_MESSAGE_MAX] __attribute__((aligned(4))); /* the world message, built apart from buf: it can be larger */
 };
+/* What seat_check_body (games/gci/seat.c) found wrong with living bots' bodies and put right. At a fixed offset of the
+ * state page, apart from agent_state, so the bridge can read it (game.json bridge "body_check") whatever else changes. */
+#define BODY_CHECK_OFFSET 0xf000
+#define BODY_CHECK_MAGIC 0x42434b31u /* 'BCK1' */
+struct body_check {
+    u32 magic;
+    u32 checks;        /* living bots looked at */
+    u32 weights;       /* networked animation layers whose blend weight was not 1 (0: the bind pose shows, a T-pose) */
+    u32 mains;         /* a full-body animation (a death) still playing on the main tracker */
+    u32 spectators;    /* alive, but still in spectator mode */
+    u32 hidden;        /* alive, but not drawn */
+    u32 no_layer;      /* a networked layer missing from the model */
+    u32 last_player;   /* the last body put right, its layer's weight (f32 bits) and its object flags then */
+    u32 last_weight;
+    u32 last_flags;
+    u8 hidden_before[32]; /* by engine client id: not drawn at the last look either */
+};
+#define BODY_CHECK ((struct body_check *)(AGENT_STATE + BODY_CHECK_OFFSET))
+_Static_assert(sizeof(struct agent_state) <= BODY_CHECK_OFFSET, "agent_state runs into the body check block");
 
 #define AGENT_LOG_ENTRY_OFFSET 0x64 /* tools/build.py writes it into the log hook blocks */
 
@@ -293,6 +358,20 @@ u32 seat_value(u32 seat, u32 index, u32 *value);
 /* Address of source (MSG_OP_STRUCT / MSG_OP_FIELD) for size bytes, or 0 if there is none or it doesn't fit. */
 u32 seat_source(u32 seat, u32 source, u32 size);
 void seat_deliver(u32 seat, u32 reader);
+/* For the mover (f32 bits, game units; 0 = ok). seat_position: the seat's body where the host shows it now, which
+ * trails its last update. seat_client_position: where its last update put it (what a console's own body is at), which
+ * the host also sets when it moves the player itself. seat_place: puts the body there at once, so the host does not
+ * refuse the update that follows as too far off. seat_clock_ms: the server's clock, 0 if not known. */
+u32 seat_position(u32 seat, u32 *pos);
+u32 seat_client_position(u32 seat, u32 *pos);
+void seat_place(u32 seat, const u32 *pos);
+u32 seat_clock_ms(u32 seat);
+#endif
+#ifdef MOVER
+/* runtime/mover.c, from game.json "mover". mover_step: in = fallback position, velocity, dt (raw f32 bits); out =
+ * position, velocity; returns 1 when the body ends on the ground. */
+void mover_init(void);
+u32 mover_step(u32 seat, const u32 *in, u32 flags, u32 *out);
 #endif
 #ifdef ANIMS
 /* Generated by tools/build.py from game.json "anims" layers: layer i's tracker, and its animation name (NUL-ended,

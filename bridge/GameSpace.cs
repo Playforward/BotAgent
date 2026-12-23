@@ -34,10 +34,19 @@ public sealed record LaunchPad(string Name, Vector2 Centre, float Floor, Vector2
 /// <param name="Ammo">Optional current ammo count (world field "ammo", 0 when absent).</param>
 /// <param name="Firing">Optional firing flag byte (world field "firing", 0 when absent).</param>
 /// <param name="Crouched">Optional crouched flag byte (world field "crouched", 0 when absent).</param>
-public readonly record struct PlayerRecord(uint Id, byte State, byte Team, Vector3 Pos, Quaternion Rot, float Hp, float HpMax, uint Client, uint Net, uint Weapon = 0, uint WeaponCached = 0, uint WeaponSlot = 0, uint Ammo = 0, byte Firing = 0, byte Crouched = 0)
+/// <param name="FiredAt">Optional game time of the player's last shot (world field "fired_at", f64; 0 when absent): a value
+/// later than the one before means the player fired since.</param>
+/// <param name="ClientPos">Optional position the player's own last update gave (world field "client_pos"; zero when absent):
+/// for a seat, where the host's mover has its body; <paramref name="Pos"/>, the object, trails it.</param>
+/// <param name="View">Optional view rotation, with pitch (world field "view_rot"; zero when absent).</param>
+public readonly record struct PlayerRecord(uint Id, byte State, byte Team, Vector3 Pos, Quaternion Rot, float Hp, float HpMax, uint Client, uint Net, uint Weapon = 0, uint WeaponCached = 0, uint WeaponSlot = 0, uint Ammo = 0, byte Firing = 0, byte Crouched = 0, double FiredAt = 0, Vector3 ClientPos = default, Quaternion View = default)
 {
     /// <summary>A bot seat: a client with no network connection (game.json world field "net").</summary>
     public bool IsSeat => Net == 0 && Client != 0;
+
+    /// <summary>Where a seat's body is: its last update's position, unless that is far from the object (another life's, not
+    /// set yet, or not reported); game units.</summary>
+    public Vector3 BodyAt(float reach) => ClientPos != default && Vector3.DistanceSquared(ClientPos, Pos) <= reach * reach ? ClientPos : Pos;
 }
 
 /// <summary>
@@ -49,12 +58,17 @@ public sealed class GameSpace
 {
     private static readonly Dictionary<string, int> TypeSize = new()
     {
-        ["u8"] = 1, ["s8"] = 1, ["u16"] = 2, ["s16"] = 2, ["u32"] = 4, ["s32"] = 4, ["f32"] = 4,
+        ["u8"] = 1, ["s8"] = 1, ["u16"] = 2, ["s16"] = 2, ["u32"] = 4, ["s32"] = 4, ["f32"] = 4, ["f64"] = 8,
     };
 
     private readonly Dictionary<string, (int Offset, string Type, int Count)> _fields = [];
 
     public int RecordSize { get; }
+    /// <summary>
+    /// The smallest record decoded: up to the end of the last field the bridge needs. An agent built before optional
+    /// fields were added to the end of game.json "world" sends shorter records; those fields then read as absent.
+    /// </summary>
+    public int MinRecordSize { get; }
     public float UnitsPerMetre { get; }
     public CoordSpace Space { get; }
     public string MapPrefix { get; }
@@ -75,6 +89,12 @@ public sealed class GameSpace
     /// <see cref="PlayingGate.Offset"/> is the game state, played while it is one of <see cref="PlayingGate.States"/>.
     /// </summary>
     public PlayingGate? Playing { get; }
+
+    /// <summary>What wins the match (game.json bridge "race"; null: the brain is not told).</summary>
+    public RaceSpec? Race { get; }
+
+    /// <summary>The agent's count of what it put right on bots' bodies (game.json bridge "body_check"; null: none kept).</summary>
+    public BodyCheckSpec? BodyChecks { get; }
 
     /// <summary>The player's own jump (the launch kind named "jump"), flown on the map's jump links; null = bots don't jump.</summary>
     public LaunchKind? JumpKind => LaunchKinds.FirstOrDefault(k => k.Name == "jump");
@@ -104,6 +124,17 @@ public sealed class GameSpace
     public float EyeHeight { get; }
     /// <summary>Move bots with the game's player update (seat messages) rather than memory writes (game.json bridge moves).</summary>
     public bool MoveByMessages { get; }
+    /// <summary>
+    /// game.json bridge "mover" "enabled": the player update's position goes through the agent's host-physics mover
+    /// (seat message op 10, runtime/mover.c): the bridge sends the velocity it wants, the host's physics world decides
+    /// where the bot ends up. Needs an agent built with game.json "mover".
+    /// </summary>
+    public bool Mover { get; init; }
+    /// <summary>Where a standing body looks from, metres above its feet, given how far above them its position is.</summary>
+    public float EyeAbove(float lift) => lift + EyeHeight / UnitsPerMetre;
+
+    /// <summary>With the mover: how far above its feet a standing body's position is, m (game.json mover floats HALF).</summary>
+    public float MoverHalf { get; }
     /// <summary>Animation layers (game.json anims layers): tracker id and the animation standing still and moving.</summary>
     public IReadOnlyList<AnimLayer> AnimLayers { get; }
 
@@ -158,6 +189,8 @@ public sealed class GameSpace
         foreach (string need in new[] { "state", "team", "pos", "rot", "hp", "hp_max", "client", "net" })
             if (!_fields.ContainsKey(need))
                 throw new InvalidDataException($"game.json world has no \"{need}\" field; the bridge needs it");
+        MinRecordSize = new[] { "state", "team", "pos", "rot", "hp", "hp_max", "client", "net" }
+            .Max(n => _fields[n].Offset + TypeSize[_fields[n].Type] * _fields[n].Count);
         JsonElement bridge = root.GetProperty("bridge");
         UnitsPerMetre = bridge.GetProperty("units_per_metre").GetSingle();
         string? upAxisRaw = bridge.GetProperty("up_axis").GetString();
@@ -190,9 +223,18 @@ public sealed class GameSpace
                 k.GetProperty("speed_up").GetSingle(), k.GetProperty("gravity").GetSingle(), k.GetProperty("keep_across").GetSingle(),
                 k.GetProperty("air_accel").GetSingle(), k.GetProperty("air_max").GetSingle()))];
         MoveByMessages = bridge.TryGetProperty("moves", out JsonElement mv) && mv.GetString() == "messages";
+        Mover = bridge.TryGetProperty("mover", out JsonElement mover) && mover.TryGetProperty("enabled", out JsonElement mon)
+            && mon.GetBoolean();
+        MoverHalf = root.TryGetProperty("mover", out JsonElement agentMover)
+            ? agentMover.GetProperty("floats").GetProperty("HALF").GetProperty("value").GetSingle() / UnitsPerMetre : 1f;
+        if (bridge.TryGetProperty("body_check", out JsonElement bc))
+            BodyChecks = new BodyCheckSpec(Hex(bc.GetProperty("address")), Hex(bc.GetProperty("magic")),
+                [.. bc.GetProperty("fields").EnumerateArray().Select(f => f.GetString()!)]);
         if (bridge.TryGetProperty("playing", out JsonElement pl))
             Playing = new PlayingGate(Hex(pl.GetProperty("pointer")), Hex(pl.GetProperty("offset")),
                 [.. pl.GetProperty("states").EnumerateArray().Select(v => (uint)v.GetInt32())]);
+        if (bridge.TryGetProperty("race", out JsonElement race))
+            Race = new RaceSpec(race.GetProperty("target").GetSingle(), race.GetProperty("minutes").GetSingle());
         List<AnimLayer> layers = [];
         if (root.TryGetProperty("anims", out JsonElement anims))
             foreach (JsonElement l in anims.GetProperty("layers").EnumerateArray())
@@ -255,9 +297,25 @@ public sealed class GameSpace
         new Vector3(F(r, "pos"), F(r, "pos", 1), F(r, "pos", 2)),
         new Quaternion(F(r, "rot"), F(r, "rot", 1), F(r, "rot", 2), F(r, "rot", 3)),
         F(r, "hp"), F(r, "hp_max"), U(r, "client"), U(r, "net"), Opt(r, "weapon"), Opt(r, "weapon_cached"), Opt(r, "weapon_slot"),
-        Opt(r, "ammo"), (byte)Opt(r, "firing"), (byte)Opt(r, "crouched"));
+        Opt(r, "ammo"), (byte)Opt(r, "firing"), (byte)Opt(r, "crouched"), OptF64(r, "fired_at"),
+        Has(r, "client_pos") ? new Vector3(F(r, "client_pos"), F(r, "client_pos", 1), F(r, "client_pos", 2)) : default,
+        Has(r, "view_rot") ? new Quaternion(F(r, "view_rot"), F(r, "view_rot", 1), F(r, "view_rot", 2), F(r, "view_rot", 3)) : default);
 
-    private uint Opt(ReadOnlySpan<byte> r, string name) => _fields.ContainsKey(name) ? U(r, name) : 0;
+    /// <summary>How far up a player looks (radians): from its view rotation where the game reports a sound one that faces
+    /// about where its body does, else its body's (yaw only in GCI: 0).</summary>
+    public float PitchOf(in PlayerRecord p) =>
+        MathF.Abs(p.View.Length() - 1f) < 0.02f && MathF.Abs(Wrap(Space.BrainYaw(p.View) - Space.BrainYaw(p.Rot))) < 1f
+            ? Space.BrainPitch(p.View) : Space.BrainPitch(p.Rot);
+
+    /// <summary>Whether optional field <paramref name="name"/> is in game.json and inside this record (an older agent's is shorter).</summary>
+    private bool Has(ReadOnlySpan<byte> r, string name) =>
+        _fields.TryGetValue(name, out var f) && f.Offset + TypeSize[f.Type] * f.Count <= r.Length;
+
+    private uint Opt(ReadOnlySpan<byte> r, string name) => Has(r, name) ? U(r, name) : 0;
+
+    private double OptF64(ReadOnlySpan<byte> r, string name) => !Has(r, name) ? 0
+        : _fields[name].Type == "f64" ? BinaryPrimitives.ReadDoubleBigEndian(r[_fields[name].Offset..])
+        : _fields[name].Type == "f32" ? BinaryPrimitives.ReadSingleBigEndian(r[_fields[name].Offset..]) : U(r, name);
 
     // Space adapter backed by BotBrain.BodyKit.CoordSpace.
 
@@ -290,3 +348,6 @@ public sealed class GameSpace
 
 /// <summary>Where the host keeps its game state, and the states in which a match is being played (game.json bridge "playing").</summary>
 public sealed record PlayingGate(uint Pointer, uint Offset, IReadOnlyList<uint> States);
+
+/// <summary>The agent's body check block: a magic number, then one u32 per field (runtime/agent.h struct body_check).</summary>
+public sealed record BodyCheckSpec(uint Address, uint Magic, IReadOnlyList<string> Fields);

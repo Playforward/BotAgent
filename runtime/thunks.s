@@ -9,11 +9,15 @@
 #
 # The C code is 32-bit: it saves and restores only the low halves of r14-r31. The game's 64-bit code may keep
 # values in the upper halves, so hook_entry saves all 64 bits of r14-r31 itself.
+#
+# The mover (runtime/mover.c) uses the FPU, and the hooked function may hold its own float arguments in f1-f13
+# (GCI's server update is hooked at its first instruction), so hook_entry also saves f0-f13 and the FPSCR
+# (2026-12-17). f14-f31 are saved by the C code that uses them.
 
     .text
     .globl hook_entry
 hook_entry:
-    stdu  1, -0x180(1)
+    stdu  1, -0x200(1)
     mflr  0
     std   0, 0x170(1)
     std   2, 0x28(1)
@@ -45,7 +49,39 @@ hook_entry:
     std   29, 0xf0(1)
     std   30, 0xf8(1)
     std   31, 0x100(1)
+    stfd  0, 0x180(1)
+    stfd  1, 0x188(1)
+    stfd  2, 0x190(1)
+    stfd  3, 0x198(1)
+    stfd  4, 0x1a0(1)
+    stfd  5, 0x1a8(1)
+    stfd  6, 0x1b0(1)
+    stfd  7, 0x1b8(1)
+    stfd  8, 0x1c0(1)
+    stfd  9, 0x1c8(1)
+    stfd  10, 0x1d0(1)
+    stfd  11, 0x1d8(1)
+    stfd  12, 0x1e0(1)
+    stfd  13, 0x1e8(1)
+    mffs  0
+    stfd  0, 0x1f0(1)
     bl    agent_tick
+    lfd   0, 0x1f0(1)
+    mtfsf 0xff, 0
+    lfd   0, 0x180(1)
+    lfd   1, 0x188(1)
+    lfd   2, 0x190(1)
+    lfd   3, 0x198(1)
+    lfd   4, 0x1a0(1)
+    lfd   5, 0x1a8(1)
+    lfd   6, 0x1b0(1)
+    lfd   7, 0x1b8(1)
+    lfd   8, 0x1c0(1)
+    lfd   9, 0x1c8(1)
+    lfd   10, 0x1d0(1)
+    lfd   11, 0x1d8(1)
+    lfd   12, 0x1e0(1)
+    lfd   13, 0x1e8(1)
     ld    14, 0x78(1)
     ld    15, 0x80(1)
     ld    16, 0x88(1)
@@ -77,7 +113,7 @@ hook_entry:
     ld    2, 0x28(1)
     ld    0, 0x170(1)
     mtlr  0
-    addi  1, 1, 0x180
+    addi  1, 1, 0x200
     .globl hook_original
 hook_original:
     .long 0                  # replaced by build.py with the hooked instruction

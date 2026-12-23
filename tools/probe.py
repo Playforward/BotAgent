@@ -41,7 +41,7 @@ HEARTBEAT, WORLD, PEEK, PEEK_REPLY, SEAT_OPEN, SEAT_CLOSE, SEAT_REPLY, SEAT_MOVE
 TYPES = {HEARTBEAT: 'heartbeat', WORLD: 'world', PEEK: 'peek', PEEK_REPLY: 'peek reply', SEAT_OPEN: 'seat open',
          SEAT_CLOSE: 'seat close', SEAT_REPLY: 'seat reply', SEAT_MOVES: 'seat moves'}
 SEAT_NAME_MAX = 32
-FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h', 'u32': 'I', 's32': 'i', 'f32': 'f'}
+FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h', 'u32': 'I', 's32': 'i', 'f32': 'f', 'f64': 'd'}
 
 
 def decode_records(data, count, size, layout):

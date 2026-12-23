@@ -5,10 +5,14 @@ namespace BotAgent.Bridge;
 
 /// <summary>
 /// Tracks world snapshots and manages immediate match teardown/re-opening on map switches,
-/// world resets, entity-table turnover, or fallback world silence (&gt; 10 s).
+/// world resets, entity-table turnover, or world silence (&gt; <see cref="SilenceS"/>): a game that froze, crashed or
+/// was closed sends nothing more, so its match is ended by the clock (<see cref="Tick"/>).
 /// </summary>
 public sealed class MatchLifecycle
 {
+    /// <summary>The world unheard for this long, seconds: the match is over [guess: longer than a level's hitches].</summary>
+    public const double SilenceS = 10;
+
     private readonly GameSpace _space;
     private readonly IReadOnlyList<GridMap> _maps;
     private readonly Func<GridMap, PlayerRecord[], Match?> _startMatch;
@@ -21,6 +25,7 @@ public sealed class MatchLifecycle
     private bool _hadPlayers;
     private readonly HashSet<uint> _activePlayerIds = [];
     private readonly List<(Vector3 At, bool Spawn)> _sightings = [];
+    private readonly Dictionary<uint, Vector3> _lastSighting = [];
     private readonly Dictionary<uint, byte> _lastState = [];
 
     public Match? CurrentMatch { get; private set; }
@@ -36,15 +41,31 @@ public sealed class MatchLifecycle
 
     public void OnSeatReply(SeatReply reply) => CurrentMatch?.OnSeatReply(reply);
 
+    /// <summary>
+    /// Once a second or so, whether or not the game says anything: ends the match of a game that has gone silent.
+    /// Until 2026-12-23 only the next world message did, and a frozen game sends none: one match was played on by
+    /// nobody, and recorded, for eight hours. The next world message starts a new one.
+    /// </summary>
+    public void Tick(DateTime now)
+    {
+        if (CurrentMatch is null || (now - _lastWorld).TotalSeconds <= SilenceS)
+            return;
+        _log?.Invoke($"match ended (nothing from the game for {SilenceS:0} s)");
+        CurrentMatch.Dispose();
+        CurrentMatch = null;
+        ResetCount++;
+    }
+
     public void OnWorld(uint frame, PlayerRecord[] players, DateTime now)
     {
         bool reset = false;
         string? resetReason = null;
+        List<Vector3>? switchedSpawns = null;
 
-        if (_lastWorld != DateTime.MinValue && (now - _lastWorld).TotalSeconds > 10)
+        if (_lastWorld != DateTime.MinValue && (now - _lastWorld).TotalSeconds > SilenceS)
         {
             reset = true;
-            resetReason = "world messages resumed after >10 s silence";
+            resetReason = $"world messages resumed after >{SilenceS:0} s silence";
         }
         else if (_hasFrame && frame < _lastFrame)
         {
@@ -62,10 +83,11 @@ public sealed class MatchLifecycle
             reset = true;
             resetReason = "entity table reset (all player IDs replaced)";
         }
-        else if (CurrentMatch is not null && _maps.Count > 1 && SpawnedOnDifferentMap(CurrentMatch.Map, players))
+        else if (CurrentMatch is not null && _maps.Count > 1 && SpawnedOnDifferentMap(CurrentMatch.Map, players, out List<Vector3> freshSpawns))
         {
             reset = true;
             resetReason = "player spawned on a different map";
+            switchedSpawns = freshSpawns;
         }
 
         if (_lastWorld == DateTime.MinValue || reset)
@@ -78,9 +100,13 @@ public sealed class MatchLifecycle
             }
             _matchSince = now;
             _sightings.Clear();
+            _lastSighting.Clear();
             _lastState.Clear();
             _activePlayerIds.Clear();
             _hadPlayers = false;
+            if (switchedSpawns is not null)
+                foreach (Vector3 s in switchedSpawns)
+                    _sightings.Add((s, true));
             _log?.Invoke(resetReason is not null ? $"match reset ({resetReason})" : "world messages started: a match is running");
         }
 
@@ -94,10 +120,21 @@ public sealed class MatchLifecycle
         {
             _activePlayerIds.Add(p.Id);
             bool alive = p.State == _space.AliveState;
-            if (alive && _lastState.TryGetValue(p.Id, out byte was) && was != _space.AliveState)
-                _sightings.Add((_space.ToBrain(p.Pos), true));
-            else if (alive && !_lastState.ContainsKey(p.Id) && _sightings.Count < 64)
-                _sightings.Add((_space.ToBrain(p.Pos), false));
+            if (switchedSpawns is null && alive)
+            {
+                Vector3 pos = _space.ToBrain(p.Pos);
+                if (_lastState.TryGetValue(p.Id, out byte was) && was != _space.AliveState)
+                {
+                    _sightings.Add((pos, true));
+                    _lastSighting[p.Id] = pos;
+                }
+                else if (_sightings.Count < 64
+                         && (!_lastSighting.TryGetValue(p.Id, out Vector3 prev) || Vector3.DistanceSquared(pos, prev) >= 4f))
+                {
+                    _sightings.Add((pos, false));
+                    _lastSighting[p.Id] = pos;
+                }
+            }
             _lastState[p.Id] = p.State;
         }
 
@@ -116,15 +153,14 @@ public sealed class MatchLifecycle
         CurrentMatch?.OnWorld(players);
     }
 
-    private bool SpawnedOnDifferentMap(GridMap current, PlayerRecord[] players)
+    private bool SpawnedOnDifferentMap(GridMap current, PlayerRecord[] players, out List<Vector3> freshSpawns)
     {
-        List<Vector3> freshSpawns = [];
+        freshSpawns = [];
         foreach (PlayerRecord p in players)
         {
-            if (p.IsSeat)
-                continue;
             bool alive = p.State == _space.AliveState;
-            if (alive && _lastState.TryGetValue(p.Id, out byte was) && was != _space.AliveState)
+            if (alive && ((_lastState.TryGetValue(p.Id, out byte was) && was != _space.AliveState)
+                          || !_lastState.ContainsKey(p.Id)))
                 freshSpawns.Add(_space.ToBrain(p.Pos));
         }
         if (freshSpawns.Count == 0)
@@ -132,20 +168,23 @@ public sealed class MatchLifecycle
         float currentScore = SpawnScore(current, freshSpawns);
         if (currentScore < 3f)
             return false;
-        GridMap? other = PickMap(_maps, freshSpawns.Select(s => (s, true)).ToList(), 0);
+        GridMap? other = PickMap(_maps, [.. freshSpawns.Select(s => (s, true))], 0);
         return other is not null && !ReferenceEquals(other, current);
     }
 
     private static float SpawnScore(GridMap map, IReadOnlyList<Vector3> spawns)
     {
-        Vector2[] points = [.. map.PointsOf(MapPointKind.Spawn).Select(p => p.Position)];
+        Vector3[] points = [.. map.PointsOf(MapPointKind.Spawn).Select(p =>
+            new Vector3(p.Position, float.IsNaN(p.Height) ? map.GroundAt(p.Position) : p.Height))];
         return points.Length == 0 ? float.MaxValue
-            : spawns.Average(s => points.Min(p => Vector2.Distance(p, new Vector2(s.X, s.Y))));
+            : spawns.Average(s => points.Min(p => Vector3.Distance(p, s)));
     }
 
     /// <summary>
-    /// Picks the map whose spawn points are nearest where people came alive (mean ground distance &lt; 3 m).
-    /// After 10 s with no spawn transition seen, falls back to a map whose navmesh has a floor under all sightings.
+    /// Picks the map whose spawn points are nearest where people came alive (mean 3D distance &lt; 3 m).
+    /// After 10 s with no spawn transition seen, checks standing near a spawn (&lt; 2 m), else picks
+    /// the map whose navmesh covers the most sightings (at least 80% of them), breaking ties by
+    /// 3D proximity to that map's spawn points.
     /// </summary>
     public static GridMap? PickMap(IReadOnlyList<GridMap> maps, IReadOnlyList<(Vector3 At, bool Spawn)> seen, double seconds)
     {
@@ -158,6 +197,26 @@ public sealed class MatchLifecycle
         }
         if (seconds < 10 || seen.Count == 0)
             return null;
-        return maps.FirstOrDefault(m => m.Nav is { } nav && seen.All(s => nav.Floor(s.At, out _, out _, across: 1f, below: 3f, above: 0.5f)));
+        List<Vector3> all = [.. seen.Select(s => s.At)];
+        (GridMap Map, float Score) nearSpawn = maps.Select(m => (m, SpawnScore(m, all))).MinBy(x => x.Item2);
+        if (nearSpawn.Score < 2f)
+            return nearSpawn.Map;
+        List<(GridMap Map, int Hits, float Score)> scored = [];
+        int maxHits = 0;
+        foreach (GridMap m in maps)
+        {
+            if (m.Nav is not { } nav)
+                continue;
+            int hits = all.Count(p => nav.Floor(p, out _, out _, across: 1f, below: 3f, above: 0.5f));
+            if (hits <= 0)
+                continue;
+            if (hits > maxHits)
+                maxHits = hits;
+            scored.Add((m, hits, SpawnScore(m, all)));
+        }
+        int minRequired = all.Count < 5 ? all.Count : (all.Count * 4 + 4) / 5;
+        if (maxHits < minRequired || maxHits == 0)
+            return null;
+        return scored.Where(x => x.Hits == maxHits).MinBy(x => x.Score).Map;
     }
 }

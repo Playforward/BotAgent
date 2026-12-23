@@ -27,7 +27,7 @@ using BotBrain.Maps;
 string? outDir = null;
 string? gameDir = null, adapterName = null;
 string mapsDir = "../medius-testserver/maps";
-string? brainAt = null, recordDir = null, profilePath = null, trackPath = null;
+string? brainAt = null, recordDir = null, tuningPath = null, profilePath = null, trackPath = null;
 int healthEvery = 30;
 int bots = 11, port = 31400, controlPort = 31401;
 for (int i = 0; i < args.Length; i++)
@@ -42,6 +42,7 @@ for (int i = 0; i < args.Length; i++)
         case "--control": controlPort = int.Parse(args[++i]); break;
         case "--brain": brainAt = args[++i]; break;
         case "--record": recordDir = args[++i]; break;
+        case "--tuning": tuningPath = args[++i]; break;
         case "--profile": profilePath = args[++i]; break;
         case "--out": outDir = args[++i]; break;
         case "--track": trackPath = args[++i]; break;
@@ -79,7 +80,7 @@ int brainPort;
 BrainServer? brain = null;
 if (brainAt is null)
 {
-    brain = new BrainServer(new DirectoryMapStore(mapsDir), new BrainOptions { RecordDirectory = recordDir });
+    brain = new BrainServer(new DirectoryMapStore(mapsDir), new BrainOptions { RecordDirectory = recordDir, TuningPath = tuningPath });
     brain.Log += text => Log($"brain: {text}");
     brainPort = brain.Start(IPAddress.Loopback, 0);
 }
@@ -92,6 +93,7 @@ else
 using Relay relay = new(port, controlPort);
 relay.Log += Log;
 object gate = new();
+int shortRecordLogged = 0; // logged once: world records shorter than game.json's (an older agent build)
 DateTime lastSnapshot = DateTime.MinValue;
 MatchLifecycle lifecycle = new(space, maps, (map, players) =>
 {
@@ -126,11 +128,13 @@ relay.SeatReplied += r =>
 };
 relay.World += (frame, data, count, size) =>
 {
-    if (size != space.RecordSize)
+    if (size > space.RecordSize || size < space.MinRecordSize)
     {
         Log($"world record size {size}, game.json says {space.RecordSize}; not decoding");
         return;
     }
+    if (size < space.RecordSize && Interlocked.Exchange(ref shortRecordLogged, 1) == 0)
+        Log($"world record size {size}, game.json says {space.RecordSize}: an agent built before the last fields; those read as absent (rebuild with tools/build.py)");
     PlayerRecord[] players = new PlayerRecord[count];
     for (int i = 0; i < count; i++)
         players[i] = space.Decode(data.Span.Slice(i * size, size));
@@ -202,6 +206,11 @@ using Timer? health = healthEvery <= 0 ? null : new Timer(_ =>
     Log($"health: {bots}; relay {r.Packets} packets, {r.Messages} seat messages in {r.Batches} batches ({(r.Batches > 0 ? (double)r.Messages / r.Batches : 0):0.0} a batch), "
         + $"{r.Reliable} reliable, {r.Acks} acked, {r.Retries} resent, {r.GaveUp} given up, {relay.Unacked} waiting, {r.CloseRetries} close resends");
 }, null, healthEvery * 1000, healthEvery * 1000);
+using Timer silence = new(_ =>
+{
+    lock (gate)
+        lifecycle.Tick(DateTime.UtcNow);
+}, null, 1000, 1000);
 Log($"relay on UDP {port}, tools on 127.0.0.1:{controlPort}, brain at {brainHost}:{brainPort}, {bots} bots a match, adapter {adapterName}, " +
     (space.MoveByMessages ? "bots move by player updates" : "bots move by memory writes"));
 Thread.Sleep(Timeout.Infinite);

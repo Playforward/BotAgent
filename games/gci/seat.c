@@ -198,18 +198,23 @@ static int is_seat(u32 client)
     return conn && !rd32(conn + SEAT_CONN_NET);
 }
 
-/* The CPlayerObj the game made for this client, from the player list. */
+/* The CPlayerObj the game made for this client, from the player list: its living one if there is one (a dead body may
+ * keep its client for a while and comes first in the list), else the first. */
 static u32 find_player(u32 client)
 {
-    u32 begin = rd32(SEAT_PLAYER_LIST_BEGIN), end = rd32(SEAT_PLAYER_LIST_END);
+    u32 begin = rd32(SEAT_PLAYER_LIST_BEGIN), end = rd32(SEAT_PLAYER_LIST_END), first = 0;
     if (!begin || end < begin || ((end - begin) & 3))
         return 0;
     for (u32 p = begin; p < end; p += 4) {
         u32 obj = rd32(p);
-        if (obj && !(obj & 3) && rd32(obj + SEAT_PLAYER_CLIENT) == client)
-            return obj;
+        if (obj && !(obj & 3) && rd32(obj + SEAT_PLAYER_CLIENT) == client) {
+            if (rd8(obj + SEAT_PLAYER_STATE) == SEAT_PLAYER_ALIVE)
+                return obj;
+            if (!first)
+                first = obj;
+        }
     }
-    return 0;
+    return first;
 }
 
 static u32 vcall1(u32 obj, u32 off) { return (u32)bb_call_opd(rd32(rd32(obj) + off), obj, 0, 0, 0, 0, 0); }
@@ -285,6 +290,137 @@ static int game_playing(void)
     return st >= SEAT_STATE_PLAYING_FIRST && st <= SEAT_STATE_PLAYING_LAST;
 }
 
+static void recover_stuck_human(u32 sm, u32 frame)
+{
+    struct agent_state *s = STATE;
+    if (!game_playing()) {
+        s->human_dying_player = 0;
+        s->human_dying_since = 0;
+        return;
+    }
+    u32 host = host_client(sm);
+    if (!host) {
+        s->human_dying_player = 0;
+        s->human_dying_since = 0;
+        return;
+    }
+    u32 begin = rd32(SEAT_PLAYER_LIST_BEGIN), end = rd32(SEAT_PLAYER_LIST_END);
+    if (!begin || end < begin || ((end - begin) & 3)) {
+        s->human_dying_player = 0;
+        s->human_dying_since = 0;
+        return;
+    }
+    u32 dying_obj = 0;
+    for (u32 p = begin; p < end; p += 4) {
+        u32 obj = rd32(p);
+        if (!obj || (obj & 3) || rd32(obj + SEAT_PLAYER_CLIENT) != host)
+            continue;
+        u8 st = rd8(obj + SEAT_PLAYER_STATE);
+        if (st == SEAT_PLAYER_ALIVE || st == SEAT_PLAYER_SPECTATOR) {
+            s->human_dying_player = 0;
+            s->human_dying_since = 0;
+            return;
+        }
+        if (st == SEAT_PLAYER_DYING)
+            dying_obj = obj;
+    }
+    if (!dying_obj) {
+        s->human_dying_player = 0;
+        s->human_dying_since = 0;
+        return;
+    }
+    if (s->human_dying_player != dying_obj) {
+        s->human_dying_player = dying_obj;
+        s->human_dying_since = frame;
+        return;
+    }
+    u32 stuck = frame - s->human_dying_since;
+    if (stuck >= SEAT_HUMAN_DYING_TIMEOUT && !(frame % SEAT_RESPAWN_EVERY)) {
+        if (stuck >= SEAT_HUMAN_DYING_TIMEOUT + 90)
+            bb_call(SEAT_SET_SPECTATOR, dying_obj, SEAT_PLAYER_SPECTATOR, 0, 0, 0, 0);
+        bb_call(SEAT_RESPAWN_REQUEST, dying_obj, 0, 0, 0, 0, 0);
+    }
+}
+
+#ifdef ANIMS
+static inline u16 rd16(u32 a) { return *(volatile u16 *)a; }
+
+/* The tracker with this id on a model instance, or 0. */
+static u32 find_tracker(u32 obj, u32 id)
+{
+    u32 head = obj + ANIM_OBJ_TRACKERS;
+    u32 node = rd32(head + 4);
+    for (int i = 0; node && node != head && i < CLIENT_LIST_MAX; i++, node = rd32(node + 4)) {
+        u32 t = rd32(node + ANIM_TRACKER_NODE);
+        if (t && rd8(t + ANIM_TRACKER_ID) == id)
+            return t;
+    }
+    return 0;
+}
+
+/* A living bot's body as the game itself leaves one that has just come alive. The game keeps one player object for all
+ * of a client's lives, and what a death does to it stays unless something undoes it (static, 2026-12-23):
+ *   - 0x700dec (CPlayerObj vtable +0x194 -> 0x701df0 -> 0x7017b8) stops every animation tracker, sets its blend weight to 0
+ *     and plays the death on the main one. Coming alive (0x84a2dc) stops the main one, but no server code found sets the
+ *     two networked layers' weights again, nor does a player update (0x84fd10): the bind pose shows, the T-pose.
+ *   - spectator mode (0x8800e8) hides the body and keeps its flags to put back later; flags kept from a body already
+ *     hidden leave a living bot nobody can see.
+ * Each is put right with the game's own calls and counted (struct body_check), so a match shows which really happen. */
+static void seat_check_body(u32 client, u32 player, u32 frame)
+{
+    struct body_check *b = BODY_CHECK;
+    u32 obj = rd32(player + SEAT_PLAYER_HOBJECT), model = rd32(ANIM_MODEL_PTR);
+    if (!obj || (obj & 3) || !model)
+        return;
+    b->checks++;
+    u32 changed = 0;
+    for (u32 layer = 0; layer < 2; layer++) {
+        u32 t = find_tracker(obj, layer ? ANIM_LAYER_UPPER : ANIM_LAYER_LOWER);
+        if (!t) {
+            b->no_layer++;
+            continue;
+        }
+        u32 weight = rd32(t + ANIM_TRACKER_WEIGHT);
+        if (weight == ANIM_WEIGHT_ONE)
+            continue;
+        b->weights++;
+        b->last_player = player;
+        b->last_weight = weight;
+        wr32(t + ANIM_TRACKER_WEIGHT, ANIM_WEIGHT_ONE);
+        changed = 1;
+    }
+    if (changed) { /* as the server's own SetTrackerWeight (0x1ff4ac) after a change */
+        wr8(obj + ANIM_OBJ_BLEND_DIRTY, 1);
+        bb_call(ANIM_MARK_CHANGED, server_mgr(), obj, ANIM_MARK_ANIM, 0, 0, 0);
+    }
+    u32 main = find_tracker(obj, ANIM_LAYER_MAIN);
+    if (main && (rd8(main + ANIM_TRACKER_FLAGS) & 1)) {
+        b->mains++;
+        b->last_player = player;
+        bb_call_opd(rd32(rd32(model) + ANIM_SET_PLAYING), model, obj, ANIM_LAYER_MAIN, 0, 0, 0);
+    }
+    if (frame % SEAT_BODY_LOOK_EVERY)
+        return;
+    u32 common = rd32(SEAT_COMMON_PTR), flags = SEAT_FLAG_VISIBLE, id = rd8(client + SEAT_CLIENT_ID) & 31;
+    if (!common || bb_call_opd(rd32(rd32(common) + SEAT_COMMON_GET_FLAGS), common, obj, 0, (u32)&flags, 0, 0) != 0)
+        return;
+    int hidden = !(flags & SEAT_FLAG_VISIBLE);
+    if (hidden && b->hidden_before[id]) { /* twice running: not a moment of the game's own in between */
+        b->last_player = player;
+        b->last_flags = flags;
+        if (rd32(player + SEAT_PLAYER_SPECTATING)) {
+            b->spectators++;
+            bb_call(SEAT_SET_SPECTATOR, player, 0, 1, 0, 0, 0);
+        } else {
+            b->hidden++;
+            bb_call_opd(rd32(rd32(player) + SEAT_PLAYER_HIDE), player, 0, 0, 0, 0, 0);
+        }
+        hidden = 0;
+    }
+    b->hidden_before[id] = (u8)hidden;
+}
+#endif
+
 void seat_tick(u32 frame)
 {
     u32 sm = server_mgr();
@@ -306,16 +442,21 @@ void seat_tick(u32 frame)
         u32 machine = rd32(gcd + SEAT_GCD_STATE_MACHINE);
         if (!machine || rd32(machine + SEAT_SM_STATE) < SEAT_STATE_IN_WORLD)
             continue;
-        if (frame % SEAT_RESPAWN_EVERY)
-            continue; /* joining and spawning are retried about once a second */
         u32 player = find_player(c);
         if (!player)
             continue;
+#ifdef ANIMS
+        if (rd8(gcd + SEAT_GCD_IN_WORLD) && rd8(player + SEAT_PLAYER_STATE) == SEAT_PLAYER_ALIVE)
+            seat_check_body(c, player, frame);
+#endif
+        if (frame % SEAT_RESPAWN_EVERY)
+            continue; /* joining and spawning are retried about once a second */
         if (!rd8(gcd + SEAT_GCD_IN_WORLD))
             join(c, gcd, player);
         else if (rd8(player + SEAT_PLAYER_STATE) != SEAT_PLAYER_ALIVE && game_playing())
             bb_call(SEAT_RESPAWN_REQUEST, player, 0, 0, 0, 0, 0);
     }
+    recover_stuck_human(sm, frame);
 }
 
 /* Status codes of seat_move (counted by the runtime in agent_state.move_status). */
@@ -325,21 +466,6 @@ void seat_tick(u32 frame)
 #define MV_NOT_ALIVE 3
 
 #ifdef ANIMS
-static inline u16 rd16(u32 a) { return *(volatile u16 *)a; }
-
-/* The tracker with this id on a model instance, or 0. */
-static u32 find_tracker(u32 obj, u32 id)
-{
-    u32 head = obj + ANIM_OBJ_TRACKERS;
-    u32 node = rd32(head + 4);
-    for (int i = 0; node && node != head && i < CLIENT_LIST_MAX; i++, node = rd32(node + 4)) {
-        u32 t = rd32(node + ANIM_TRACKER_NODE);
-        if (t && rd8(t + ANIM_TRACKER_ID) == id)
-            return t;
-    }
-    return 0;
-}
-
 /* Sets the seat's animation layers (game.json "anims") for standing still or moving, as a real client's player
  * update would: animation by name (looked up on this player's own model: indexes differ between bodies), playing,
  * looping, and the layer's weight. Only networked trackers reach clients, so the layers are those. Only a layer that differs is touched, then the object is marked changed so the
@@ -432,6 +558,55 @@ u32 seat_model(u32 seat)
 {
     u32 player = find_player(seat);
     return player ? rd32(player + SEAT_PLAYER_HOBJECT) : 0;
+}
+
+/* Where the host has the seat's body now: its engine object's position (the world readout's "pos", object +0x14). */
+u32 seat_position(u32 seat, u32 *pos)
+{
+    u32 player = find_player(seat);
+    u32 obj = player ? rd32(player + SEAT_PLAYER_HOBJECT) : 0;
+    /* A range test, not obj >= 0x80000000: clang merges that with obj & 3 into one wrapping-mask rotate (build.py). */
+    if ((obj & 3) || obj - 0x10000u >= 0x7fff0000u)
+        return 1;
+    for (int i = 0; i < 3; i++)
+        pos[i] = rd32(obj + SEAT_OBJECT_POS + 4 * i);
+    return 0;
+}
+
+/* Where the seat's last player update put it (player +0x1078, stored by 0x87adf0; the host's own teleports and
+ * corrections, 0x861420, set it to the object's position). The object trails it: each frame 0x861ad8 pulls the object
+ * toward it. A console moves its body on from here, so the mover does too. */
+u32 seat_client_position(u32 seat, u32 *pos)
+{
+    u32 player = find_player(seat);
+    if (!player || rd8(player + SEAT_PLAYER_STATE) != SEAT_PLAYER_ALIVE)
+        return 1;
+    for (int i = 0; i < 3; i++)
+        pos[i] = rd32(player + SEAT_PLAYER_CLIENT_POS + 4 * i);
+    return 0;
+}
+
+/* Puts the seat's body somewhere at once: its object too, as seat_move does. Without that the host sees an update far
+ * from the object and may refuse it (0x861ad8 -> 0x861420: the client position goes back to the object's). */
+void seat_place(u32 seat, const u32 *pos)
+{
+    u32 player = find_player(seat);
+    if (!player || rd8(player + SEAT_PLAYER_STATE) != SEAT_PLAYER_ALIVE)
+        return;
+    for (int i = 0; i < 3; i++) {
+        wr32(player + SEAT_PLAYER_CLIENT_POS + 4 * i, pos[i]);
+        wr32(player + SEAT_PLAYER_CLIENT_VEL + 4 * i, 0);
+    }
+    bb_call(SEAT_RIGID_BODY_UPDATE, player + SEAT_PLAYER_RIGID_BODY, (u32)pos, 0, 0, 0, 0);
+    u32 lt = rd32(SEAT_LTSERVER_PTR), hobj = rd32(player + SEAT_PLAYER_HOBJECT);
+    if (lt && hobj)
+        bb_call_opd(rd32(rd32(lt) + SEAT_LT_SET_OBJECT_POS), lt, hobj, (u32)pos, 0, 0, 0);
+}
+
+u32 seat_clock_ms(u32 seat)
+{
+    u32 ms = 0;
+    return seat_value(seat, 1, &ms) ? 0 : ms;
 }
 
 u32 seat_value(u32 seat, u32 index, u32 *value)

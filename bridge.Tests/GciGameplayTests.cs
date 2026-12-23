@@ -78,6 +78,7 @@ public sealed class GciGameplayTests
                 5 or 6 or 7 => 4,
                 8 => 4 + ((arg + 3) & ~3),
                 9 => 8 + ((BinaryPrimitives.ReadUInt16BigEndian(d[(o + 4)..]) + 3) & ~3),
+                10 => 32,
                 _ => throw new InvalidDataException($"op {op}"),
             };
         }
@@ -120,9 +121,9 @@ public sealed class GciGameplayTests
     {
         GameSpace space = new(GciDir);
         SeatMessage m = new();
-        (uint A, uint B, uint C) Tail(bool airborne, bool crouched, bool animation = false)
+        (uint A, uint B, uint C) Tail(bool airborne, bool crouched)
         {
-            GciPlayerUpdate.Build(m, space, new Vector3(100, 50, 200), Vector3.Zero, Quaternion.Identity, false, false, airborne, false, animation, crouched);
+            GciPlayerUpdate.Build(m, space, new Vector3(100, 50, 200), Vector3.Zero, Quaternion.Identity, null, airborne, crouched);
             var ops = Ops(m);
             // The last four: A, B, C (1 bit each), then the u8.
             var tail = ops[^4..];
@@ -135,12 +136,134 @@ public sealed class GciGameplayTests
         Assert.Equal((0u, 0u, 0u), Tail(airborne: true, crouched: false));
         Assert.Equal((1u, 1u, 0u), Tail(airborne: false, crouched: true));
         Assert.Equal((0u, 0u, 0u), Tail(airborne: true, crouched: true)); // no crouching in the air
+    }
 
-        // Crouched, the lower body plays the crouch animation (game.json anims "crouch").
-        Tail(airborne: false, crouched: true, animation: true);
-        Assert.Contains("mpCrouch_Idle", Encoding.ASCII.GetString(m.Ops));
-        Tail(airborne: false, crouched: false, animation: true);
-        Assert.DoesNotContain("mpCrouch_Idle", Encoding.ASCII.GetString(m.Ops));
+    [Fact]
+    public void With_the_mover_the_player_update_sends_velocity_and_the_tick_and_lets_the_host_write_position_and_on_ground()
+    {
+        GameSpace space = new(GciDir) { Mover = true };
+        SeatMessage m = new();
+        Vector3 pos = new(100, 50, 200), vel = new(300, 900, -150);
+        GciPlayerUpdate.Build(m, space, pos, vel, Quaternion.Identity, null, dt: 0.05f, inFlight: true);
+        var ops = Ops(m);
+        int at = ops.FindIndex(o => o.Op == 10);
+        Assert.True(at > 0);
+        Assert.Equal(5, ops[at - 1].Op); // the movement code value comes first
+        var move = ops[at];
+        // In a flight the bridge runs: airborne (its vertical speed stands), and the agent writes the on-ground bit.
+        Assert.Equal(SeatMessage.MoveAirborne | SeatMessage.MoveGroundBit, move.N);
+        float F(int i) => BinaryPrimitives.ReadSingleBigEndian(m.Ops[(move.At + 4 + 4 * i)..]);
+        Assert.Equal([100f, 50f, 200f, 300f, 900f, -150f, 0.05f], Enumerable.Range(0, 7).Select(F));
+        // Then B, C (1 bit each) and the u8: A is the agent's.
+        var tail = ops[(at + 1)..];
+        Assert.Equal([1, 1, 8], tail.Select(o => (int)o.N));
+        Assert.All(tail, o => Assert.Equal(1, o.Op));
+
+        // Crouched on the ground: the crouched body's height, and bit B.
+        GciPlayerUpdate.Build(m, space, pos, vel, Quaternion.Identity, null, crouched: true, dt: 0.05f, inFlight: false);
+        ops = Ops(m);
+        move = ops.Single(o => o.Op == 10);
+        Assert.Equal(SeatMessage.MoveGroundBit | SeatMessage.MoveCrouched, move.N);
+        Assert.Equal(1u, BitsValue(m, ops[ops.IndexOf(move) + 1]));
+
+        // Without the mover (or no tick given) the update is as before: raw position and velocity, then A.
+        GciPlayerUpdate.Build(m, new GameSpace(GciDir) { Mover = false }, pos, vel, Quaternion.Identity, null, dt: 0.05f);
+        Assert.DoesNotContain(Ops(m), o => o.Op == 10);
+    }
+
+    private static readonly GciBodyTable Body = new(Path.Combine(GciDir, "body.json"));
+
+    private static BodyState Doing(float speed = 0, float heading = 0, bool sprint = false, bool aim = false, bool rising = false, bool falling = false,
+        bool reload = false, bool fire = false, float every = 90, uint? weapon = null) => new(speed, heading, sprint, false, aim, rising, falling, reload, fire, every, weapon);
+
+    [Fact]
+    public void A_bots_legs_follow_the_way_it_moves_and_its_arms_the_gun_it_holds()
+    {
+        string[] weapons = [.. System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(GciDir, "weapons.json"))).RootElement
+            .GetProperty("weapons").EnumerateArray().Select(w => w.GetString()!)];
+        uint smg = (uint)Array.IndexOf(weapons, "SMG"), rifle = (uint)Array.IndexOf(weapons, "AssaultRifle");
+        IReadOnlyList<AnimLayer> trackers = new GameSpace(GciDir).AnimLayers;
+        (string Lower, string Upper) Plays(BodyState b)
+        {
+            GciAnimator a = new(Body, trackers, 0);
+            IReadOnlyList<AnimPlay> p = a.Next(b, 1000)!;
+            Assert.Equal([0x16, 0x1a], p.Select(x => (int)x.Tracker));
+            return (p[0].State.Name, p[1].State.Name);
+        }
+        const float Left = MathF.PI / 2;
+        Assert.Equal(("mpIdle", "mpAim_SMG"), Plays(Doing(weapon: smg)));
+        Assert.Equal(("mpRun_F_Fast", "mpAimRun_SMG"), Plays(Doing(3.9f, weapon: smg)));
+        Assert.Equal("mpRun_L", Plays(Doing(3.9f, Left)).Lower);
+        Assert.Equal("mpRun_R", Plays(Doing(3.9f, -Left)).Lower);
+        Assert.Equal("mpRun_B", Plays(Doing(3.9f, MathF.PI)).Lower);
+        Assert.Equal("mpRun_FL", Plays(Doing(3.9f, Left / 2)).Lower);
+        Assert.Equal("mpWalk_BR", Plays(Doing(1.5f, -1.5f * Left)).Lower);
+        Assert.Equal(("mpSprint_Full", "mpSprint_AssaultRifle"), Plays(Doing(5.8f, sprint: true, weapon: rifle)));
+        Assert.Equal("mpAimSite_SMG", Plays(Doing(aim: true, weapon: smg)).Upper);
+        Assert.Equal("mpFire_SMG", Plays(Doing(fire: true, weapon: smg)).Upper);
+        Assert.Equal("mpFireSite_SMG", Plays(Doing(fire: true, aim: true, weapon: smg)).Upper);
+        Assert.Equal("mpReload_SMG", Plays(Doing(reload: true, weapon: smg)).Upper);
+        Assert.Equal("mpJump", Plays(Doing(3.9f, rising: true)).Lower);
+        Assert.Equal("mpFall", Plays(Doing(3.9f, falling: true)).Lower);
+        // Bare hands have no set of their own: some pose every body has, never none.
+        Assert.StartsWith("mpAim_", Plays(Doing(weapon: (uint)Array.IndexOf(weapons, "Unarmed"))).Upper);
+    }
+
+    [Fact]
+    public void Animations_go_on_change_and_again_now_and_then_and_do_not_flicker()
+    {
+        GciAnimator a = new(Body, new GameSpace(GciDir).AnimLayers, 0);
+        Assert.NotNull(a.Next(Doing(3.9f), 1000));
+        Assert.Null(a.Next(Doing(3.9f), 1033));
+        Assert.NotNull(a.Next(Doing(3.9f), 1130)); // once more soon after a change: the first may have been lost
+        int sent = 0;
+        for (long t = 1163; t < 11163; t += 33)
+            sent += a.Next(Doing(3.9f), t) is null ? 0 : 1;
+        Assert.InRange(sent, 10, 15); // then about every 0.7 s, not every tick
+        // Between two eighths of a turn (22.5 degrees), a little to and fro does not change the legs every tick.
+        int changes = 0;
+        string legs = "";
+        for (int i = 0; i < 90; i++)
+            if (a.Next(Doing(3.9f, 0.39f + (i % 2 == 0 ? 0.08f : -0.08f)), 20000 + 33 * i) is { } p && p[0].State.Name != legs)
+                (legs, changes) = (p[0].State.Name, changes + 1);
+        Assert.InRange(changes, 0, 2);
+        // A slow gun's fire animation starts over with each shot; an automatic's just goes on.
+        a.Next(Doing(fire: true, every: 700), 30000);
+        Assert.Contains(a.Next(Doing(fire: true, every: 700), 30700)!, p => p.Restart && !p.Loop);
+        a.Next(Doing(fire: true, every: 90), 40000);
+        Assert.DoesNotContain(a.Next(Doing(fire: true, every: 90), 40130) ?? [], p => p.Restart);
+    }
+
+    [Fact]
+    public void A_shot_down_the_sights_sets_the_aiming_bit_and_the_weapons_bloom_follows_how_it_moves()
+    {
+        GameSpace space = new(GciDir) { Mover = false };
+        FakeHost host = new(space, Profile.Load(space.ProfilePath!), BuildMap("gci_test_tdm"));
+        GciAdapter gci = new();
+        gci.Attach(host);
+        uint smg = gci.Catalog.Values.First(c => c.Gun.Label == "SMG").Weapon;
+        PlayerRecord p = new(1, (byte)space.AliveState, 0, default, Quaternion.Identity, 100, 100, 0x4000, 0, 0x5000, 0x5000, smg);
+        (uint Sights, uint Perturb) Shoot(bool aim, float speed)
+        {
+            BridgeBot bot = new(0, "Shooter", 0) { Alive = true, Aiming = aim, Velocity = new Vector2(speed, 0), Held = 1 };
+            (uint, uint) last = default;
+            for (int i = 0; i < 3; i++)
+            {
+                host.Now += 700;
+                gci.OnRecord(bot, p);
+                host.Sent.Clear();
+                gci.EncodeActions(bot, p, Vector3.Zero);
+                var ops = Ops(host.Sent.Single(x => BitsValue(x.Message, Ops(x.Message)[0]) == 133).Message);
+                uint sights = BitsValue(host.Sent[^1].Message, ops[1]);
+                last = (sights, BitsValue(host.Sent[^1].Message, ops[sights == 1 ? 5 : 4]));
+            }
+            return last;
+        }
+        Assert.Equal(0u, Shoot(false, 0).Sights);
+        Assert.Equal(1u, Shoot(true, 0).Sights);
+        Assert.InRange(Shoot(false, 0).Perturb, 0u, 60u);
+        Assert.InRange(Shoot(true, 1.5f).Perturb, 100u, 190u);
+        Assert.InRange(Shoot(false, 3.9f).Perturb, 240u, 255u);
     }
 
     [Fact]
@@ -152,7 +275,7 @@ public sealed class GciGameplayTests
         gci.Attach(host);
         // game.json bridge "crouch" "enabled" is false until movebits.py confirms bit B live (Rule 8).
         Assert.DoesNotContain("crouch", gci.Actions);
-        Assert.Equal(["fire", "sprint", "reload"], gci.Actions);
+        Assert.Equal(["fire", "sprint", "reload", "aim", "jump"], gci.Actions);
     }
 
     [Fact]
@@ -366,7 +489,7 @@ public sealed class GciGameplayTests
         // The own grid goes out: primary SMG Reflex, secondary the other loadout's Assault Rifle Reflex (not the Bazooka).
         bot.Held = 0;
         Tick(Holding(smg), Vector3.Zero, 30);
-        Assert.Contains(host.Logs, l => l.Contains("own loadout sent (grid 03000001000202"));
+        Assert.Contains(host.Logs, l => l.Contains("own loadout sent (grid 030000") && l.Contains("000202"));
         // Fire the SMG dry: the bot then equips its secondary, and fires that.
         bot.Held = 1u;
         Assert.Equal(125, Tick(Holding(smg), Vector3.Zero, 3000));
@@ -451,8 +574,10 @@ public sealed class GciGameplayTests
         {
             Assert.Contains(gci.Catalog.Values, c => c.Entry == g[0] && c.Config == g[5]);
             Assert.Equal(0, g[10]);
-            Assert.Equal(hostGrid.AsSpan(2, 3).ToArray(), g.AsSpan(2, 3).ToArray());
-            Assert.Equal(hostGrid.AsSpan(12, 3).ToArray(), g.AsSpan(12, 3).ToArray());
+            // Its own movement gadget (skates, spring boots or double jump) in the second support slot; the rest the host's.
+            Assert.InRange(g[3], 2, 4);
+            Assert.Equal((0, 0), (g[8], g[13]));
+            Assert.Equal((hostGrid[2], hostGrid[4], hostGrid[12], hostGrid[14]), (g[2], g[4], g[12], g[14]));
             Assert.NotEqual(g[0], g[1]); // never the same pack twice
         }
     }
@@ -495,6 +620,71 @@ public sealed class GciGameplayTests
         gci.OnChoiceReply(bot, new ChoiceReply { Slot = 0, Kind = "loadout", Option = 1 });
         gci.OnRecord(bot, Rec(false));
         CatalogPrimaryCheck(gci, Last(), "ShotgunPump");
+
+        // An answer that comes after the respawn waits for the next death.
+        gci.OnRecord(bot, Rec(true));
+        gci.OnChoiceReply(bot, new ChoiceReply { Slot = 0, Kind = "loadout", Option = 0 });
+        gci.OnRecord(bot, Rec(true));
+        CatalogPrimaryCheck(gci, Last(), "ShotgunPump");
+        gci.OnRecord(bot, Rec(false));
+        CatalogPrimaryCheck(gci, Last(), "SMGReflex");
+    }
+
+    /// <summary>The game keeps one player object for all of a client's lives (live 2026-12-23): the record's id is the same.</summary>
+    [Fact]
+    public void A_respawn_on_the_same_player_object_has_full_ammo_and_is_not_sent_a_loadout_again()
+    {
+        GameSpace space = new(GciDir);
+        FakeHost host = new(space, Profile.Load(space.ProfilePath!), BuildMap("gci_test_tdm"));
+        host.Memory[0x01acb200] = [0x30, 0x20, 0, 0];
+        host.Memory[0x30200000 + 0xf8] = [0x30, 0x21, 0, 0];
+        host.Memory[0x30210000] = [0x30, 0x30, 0, 0];
+        host.Memory[0x30300000 + 0x368] = Convert.FromHexString("000C00010000020000000000000000");
+        GciAdapter gci = new();
+        gci.Attach(host);
+        BridgeBot bot = new(0, $"Reborn-{Guid.NewGuid():N}", 0) { Alive = true, Held = 1u };
+        gci.OnSeatTaken(bot, new SeatTake { Slot = 0, Name = bot.Name });
+        gci.OnLoadoutUpdate(bot, new LoadoutUpdateMessage
+        {
+            Slot = 0,
+            Loadouts = [new CustomLoadoutSpec { Index = 0, Slots = { [GciAdapter.PrimaryCategory] = [gci.Catalog.Values.First(c => c.Item.Label == "SMGReflex").Id] } }],
+        });
+        string[] weapons = [.. System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(GciDir, "weapons.json"))).RootElement
+            .GetProperty("weapons").EnumerateArray().Select(w => w.GetString()!)];
+        uint smg = (uint)Array.IndexOf(weapons, "SMGReflex");
+        PlayerRecord Rec(byte state, bool armed) => new(0x3000, state, 0, Vector3.Zero, Quaternion.Identity, 100, 100, 0x501, 0,
+            Weapon: armed ? 0x30a31b38u : 0, WeaponCached: armed ? 0x30a31b38u : 0, WeaponSlot: smg);
+        (int Shots, int Loadouts) Tick(PlayerRecord p, int ticks)
+        {
+            int shots = 0, loadouts = 0;
+            for (int i = 0; i < ticks; i++)
+            {
+                host.Now += 100;
+                host.Sent.Clear();
+                gci.OnRecord(bot, p);
+                if (p.State == space.AliveState)
+                    gci.EncodeActions(bot, p, Vector3.Zero);
+                shots += host.Sent.Count(m => Ops(m.Message)[0].Op == 1 && BitsValue(m.Message, Ops(m.Message)[0]) == 133);
+                loadouts += host.Sent.Count(m => Ops(m.Message).Any(o => o.Op == 1 && BitsValue(m.Message, o) == 103));
+            }
+            return (shots, loadouts);
+        }
+        byte alive = (byte)space.AliveState;
+        Assert.Equal(2, Tick(Rec(alive, true), 3).Loadouts); // the first: the host's copy, then its own on it
+        Tick(Rec(alive, true), 3000);
+        Assert.Contains(host.Logs, l => l.Contains("out of ammo for SMGReflex after 125 shots"));
+        Assert.Equal(0, bot.Reserve);
+
+        Assert.Equal(0, Tick(Rec(3, true), 20).Loadouts); // dying, the same object
+        (int moment, int none) = Tick(Rec(alive, false), 5); // alive again: half a second with no weapon, as in the game
+        Assert.Equal((0, 0), (moment, none));
+        gci.OnPlaced(bot);
+        Assert.Equal((125, 0), Tick(Rec(alive, true), 3000)); // full ammo again, and nothing sent over the new life
+
+        // Really left without one: its own loadout again after a while, a few times, never the host's.
+        Tick(Rec(3, true), 20);
+        Assert.InRange(Tick(Rec(alive, false), 600).Loadouts, 1, 3);
+        Assert.DoesNotContain(host.Logs, l => l.Contains("player info (loadout) sent, try"));
     }
 
     private static void CatalogPrimaryCheck(GciAdapter gci, byte[] grid, string label)
@@ -518,5 +708,181 @@ public sealed class GciGameplayTests
         byte[] g2 = GciAdapter.OwnGrid(same, entry: 0, config: 2);
         Assert.Equal(0, g2[0]);
         Assert.NotEqual(g2[0], g2[1]);
+    }
+
+    [Fact]
+    public void PickMap_fallback_and_floor_reject_wrong_height_and_overlapping_gci_maps()
+    {
+        List<GridMap> maps = BotBrain.BodyKit.MapPackageResolver.LoadAllFromDirectory(
+            "/home/euler/Documents/projects/medius-testserver/maps", "gci_*.bbmap");
+        Assert.Equal(8, maps.Count);
+
+        GridMap crimeAlley = maps.Single(m => m.Id == "gci_crimealley_tdm");
+        Assert.False(crimeAlley.Nav!.Floor(new Vector3(-47.57f, 4.265f, -69.30f), out _, out _, across: 1f, below: 3f, above: 0.5f));
+        Assert.False(crimeAlley.Nav!.Floor(new Vector3(22.3f, 1.5f, -75.8f), out _, out _, across: 1f, below: 3f, above: 0.5f));
+
+        // Mid-match attach on Gotham Power (human already alive, no spawn transition seen): must pick Gotham Power.
+        GridMap? pickedGotham = MatchLifecycle.PickMap(maps, [(new Vector3(-47.57f, 4.265f, -69.30f), false)], seconds: 10);
+        Assert.NotNull(pickedGotham);
+        Assert.Equal("gci_gothampower_tdm", pickedGotham!.Id);
+
+        // Mid-match attach on Amusement Mile (where East End's exterior also has a floor): must pick Amusement Mile.
+        GridMap? pickedAmusement = MatchLifecycle.PickMap(maps, [(new Vector3(-18.3f, -184.7f, -84.0f), false)], seconds: 10);
+        Assert.NotNull(pickedAmusement);
+        Assert.Equal("gci_amusementmile_tdm", pickedAmusement!.Id);
+    }
+
+    [Fact]
+    public void MatchLifecycle_self_corrects_on_same_frame_when_a_seat_spawns_on_a_different_3d_map()
+    {
+        static GridMap BuildAtHeight(string id, float z)
+        {
+            TriangleMesh mesh = new([new(-20, -20, z), new(20, -20, z), new(20, 20, z), new(-20, 20, z)], [0, 1, 2, 0, 2, 3]);
+            return MeshMapBuilder.Build(id, mesh, [new MapSeed(new(0, 0, z + 0.5f), 0, 1)], new MeshMapOptions { CellSize = 2f }, out _);
+        }
+
+        GameSpace space = new(GciDir);
+        GridMap mapHigh = BuildAtHeight("gci_high_tdm", -20f);
+        GridMap mapLow = BuildAtHeight("gci_low_tdm", -75f);
+        Fakes.FakeRelay relay = new();
+        DateTime t0 = new(2026, 12, 16, 22, 0, 0, DateTimeKind.Utc);
+        MatchLifecycle lifecycle = new(space, [mapHigh, mapLow], (m, _) =>
+            new Match(space, Profile.Load(space.ProfilePath!), m, relay, bots: 0, new GciAdapter()));
+
+        byte alive = (byte)space.AliveState;
+        PlayerRecord humanHigh = new(1, alive, 0, space.ToGame(new Vector2(0, 0), -19.2f), Quaternion.Identity, 180, 180, 1, 1);
+        lifecycle.OnWorld(1, [humanHigh], t0);
+        lifecycle.OnWorld(2, [humanHigh], t0.AddSeconds(5));
+        lifecycle.OnWorld(3, [humanHigh], t0.AddSeconds(11));
+        Assert.NotNull(lifecycle.CurrentMatch);
+        Assert.Same(mapHigh, lifecycle.CurrentMatch!.Map);
+
+        // A bot seat spawns 55 m below at the same X/Y: triggers immediate reset and switches to mapLow on the same tick.
+        PlayerRecord seatLow = new(2, alive, 1, space.ToGame(new Vector2(0, 0), -74.2f), Quaternion.Identity, 180, 180, 0x100, 0);
+        lifecycle.OnWorld(4, [humanHigh, seatLow], t0.AddSeconds(12));
+        Assert.Equal(1, lifecycle.ResetCount);
+        Assert.NotNull(lifecycle.CurrentMatch);
+        Assert.Same(mapLow, lifecycle.CurrentMatch!.Map);
+
+        lifecycle.CurrentMatch?.Dispose();
+    }
+
+    [Fact]
+    public void OnCorrected_without_floor_at_negative_z_falls_onto_lower_floor_instead_of_snapping_back()
+    {
+        GameSpace space = new(GciDir);
+        GridMap map = BotBrain.BodyKit.MapPackageResolver.LoadAllFromDirectory(
+            "/home/euler/Documents/projects/medius-testserver/maps", "gci_gothampower_tdm*.bbmap").Single();
+        FakeHost host = new(space, Profile.Load(space.ProfilePath!), map);
+        GciAdapter gci = new();
+        gci.Attach(host);
+
+        Assert.True(map.Nav!.Floor(new Vector3(-47.57f, 4.265f, -69.30f), out long polygon, out Vector3 floor));
+        BridgeBot bot = new(0, "NegativeZFaller", 0)
+        {
+            Alive = true,
+            Position = new Vector2(floor.X, floor.Y),
+            Height = floor.Z + 3f, // 3 m above floor (-72 m), never jumped before (TakeOff would have been 0)
+            LastGood = floor,
+            LastGoodPolygon = polygon,
+        };
+        gci.OnCorrected(bot, onFloor: false);
+        Assert.True(bot.InAir);
+        for (int i = 0; i < 60 && bot.InAir; i++)
+            gci.Traverse(bot, Vector2.Zero, bot.Position);
+
+        Assert.False(bot.InAir);
+        Assert.Equal(0, bot.PutBack);
+        Assert.InRange(bot.Height, floor.Z - 0.1f, floor.Z + 0.1f);
+    }
+
+    [Fact]
+    public void With_the_mover_a_flight_is_one_kick_and_a_put_back_is_a_placement()
+    {
+        // Live 2026-12-17: the bridge held a launch's vertical speed every tick and put bots back on the pad the game had
+        // them far above; they launched again and again and climbed 36 m.
+        GameSpace space = new(GciDir) { Mover = true };
+        FakeHost host = new(space, Profile.Load(space.ProfilePath!), BuildMap("gci_test_tdm"));
+        GciAdapter gci = new();
+        gci.Attach(host);
+        BridgeBot bot = new(0, "Flyer", 0) { Alive = true, InAir = true, VZ = 6f, Velocity = new Vector2(2f, 0f), FlightKick = true };
+        (byte Flags, float Vy) Move()
+        {
+            host.Sent.Clear();
+            Assert.True(gci.EncodeMovement(bot, Vector3.Zero, Quaternion.Identity));
+            var (_, message, _) = Assert.Single(host.Sent);
+            var move = Ops(message).Single(o => o.Op == 10);
+            return (move.N, BinaryPrimitives.ReadSingleBigEndian(message.Ops[(move.At + 4 + 16)..]));
+        }
+        var first = Move();
+        Assert.Equal(SeatMessage.MoveGroundBit, first.Flags); // never MoveAirborne with the mover
+        Assert.True(first.Vy > 5f, $"the kick {first.Vy}");
+        // Again in the next updates, as one can be lost (off the ground the host's mover ignores it), then its gravity.
+        for (int i = 1; i < BridgeBot.KickRepeat; i++)
+            Assert.Equal(first.Vy, Move().Vy);
+        Assert.Equal(0f, Move().Vy);
+        bot.LastGood = new Vector3(1, 2, 3);
+        bot.LastGoodPolygon = 7;
+        Assert.True(bot.ReturnToLastGood());
+        Assert.Equal(SeatMessage.MoveGroundBit | SeatMessage.MovePlace, Move().Flags);
+        Assert.Equal(SeatMessage.MoveGroundBit | SeatMessage.MovePlace, Move().Flags); // until the game shows it there
+        bot.PlacePending = false;
+        Assert.Equal(SeatMessage.MoveGroundBit, Move().Flags);
+    }
+
+    [Fact]
+    public void EncodeMovement_marks_falling_bots_airborne_with_negative_vertical_velocity()
+    {
+        // The bridge's own fall (no host mover: with it the host's gravity does the falling).
+        GameSpace space = new(GciDir) { Mover = false };
+        FakeHost host = new(space, Profile.Load(space.ProfilePath!), BuildMap("gci_test_tdm"));
+        GciAdapter gci = new();
+        gci.Attach(host);
+        BridgeBot bot = new(0, "Dropper", 0)
+        {
+            Alive = true,
+            InAir = false,
+            FallSpeed = 6.5f,
+            Velocity = new Vector2(2f, 0f),
+        };
+
+        Assert.True(gci.EncodeMovement(bot, Vector3.Zero, Quaternion.Identity));
+        var (_, message, _) = Assert.Single(host.Sent);
+        var ops = Ops(message);
+        // Animation ops precede position ops when airborne triggers an animation change.
+        string text = Encoding.ASCII.GetString(message.Ops);
+        Assert.Contains("mpFall", text);
+
+        // Tail: u8 move_code (op 5), vec3 pos (op 2, 96 bits), vec3 vel (op 2, 96 bits), A, B, C (op 1, 1 bit), u8 (op 1, 8 bits).
+        var velOp = ops[^5];
+        Assert.Equal(2, velOp.Op);
+        Assert.Equal(96, velOp.Arg);
+        ReadOnlySpan<byte> velBytes = message.Ops.Slice(velOp.At + 4, 12);
+        float vy = BinaryPrimitives.ReadSingleBigEndian(velBytes[4..8]);
+        Assert.InRange(vy, -6.5f * space.UnitsPerMetre - 1f, -6.5f * space.UnitsPerMetre + 1f);
+        Assert.Equal(0u, BitsValue(message, ops[^4])); // bit A (onGround) = 0 while falling
+    }
+
+    [Fact]
+    public void StabilizeLift_clamps_voxel_quantized_spawn_outliers_toward_match_median()
+    {
+        List<float> samples = [];
+        Assert.Equal(0.80f, Match.StabilizeLift(samples, 0.80f), 3);
+        Assert.Equal(0.81f, Match.StabilizeLift(samples, 0.81f), 3);
+        Assert.Equal(0.79f, Match.StabilizeLift(samples, 0.79f), 3);
+        // Outliers (0.59 m sunk and 1.00 m floating) clamp within ±0.08 m of the ~0.80 m median.
+        Assert.Equal(0.72f, Match.StabilizeLift(samples, 0.59f), 3);
+        Assert.Equal(0.88f, Match.StabilizeLift(samples, 1.00f), 3);
+    }
+
+    [Fact]
+    public void Gadgets_are_shared_out_by_name_and_stay_with_the_player()
+    {
+        GciAdapter.Gadget[] kinds = [new("Rollerskates", 2, 1.31f, 1.15f, 0, 0.35f), new("SpringBoots", 3, 1.08f, 1.08f, 13.5f, 0.3f), new("DoubleJump", 4, 1, 1, 11, 0.35f)];
+        string[] names = [.. Enumerable.Range(0, 600).Select(i => $"Player{i * 7919}")];
+        foreach (GciAdapter.Gadget k in kinds)
+            Assert.InRange(names.Count(n => GciAdapter.GadgetOf(n, kinds) == k) / 600f, k.Share - 0.08f, k.Share + 0.08f);
+        Assert.All(names, n => Assert.Same(GciAdapter.GadgetOf(n, kinds), GciAdapter.GadgetOf(n, kinds)));
+        Assert.Null(GciAdapter.GadgetOf("anyone", []));
     }
 }

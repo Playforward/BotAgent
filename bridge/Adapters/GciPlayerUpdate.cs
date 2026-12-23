@@ -13,7 +13,7 @@ namespace BotAgent.Bridge.Adapters;
 /// <item>animation (host 0x84fd10, console 0xa3bca8 / 0xa38bc8): u8 tracker count, per tracker u8 id, u32 weight set
 /// (the body-part mask, game.json; all ones leaves none), 1 bit has animation, u16 animation index, u16 animation-tree node id (game.json anims; the
 /// host keeps it at tracker +0x48, and 0 = none left the bots in the bind pose on consoles [guess]), 1 bit has time
-/// (0: start the animation over when it changes), 1 bit looping, 1 bit has rate (0: 1.0); then u8 tracker id the host
+/// (then u32 time ms: 0 starts it over; without one a playing animation goes on), 1 bit looping, 1 bit has rate (0: 1.0); then u8 tracker id the host
 /// reads the current animation from (0xff, the main one);</item>
 /// <item>position (host 0x87adf0, console 0xac837c): u8 movement code (the seat's own, read in the host), position and
 /// velocity as raw floats (96 bits each), 3 bits, u8 (0). The 3 bits (console writer 0xac837c, host reader 0x87adf0,
@@ -29,43 +29,54 @@ public static class GciPlayerUpdate
     private const int FlagRotation = 8, FlagAnimation = 16, FlagPosition = 32;
     private const int MovementCodeValue = 0, ServerTimeValue = 1; // games/gci/seat.c seat_value indexes
 
-    public static void Build(SeatMessage m, GameSpace space, Vector3 pos, Vector3 vel, Quaternion rot, bool moving, bool reloading, bool airborne, bool rising, bool animation,
-        bool crouched = false)
+    /// <param name="anims">What each networked tracker plays (<see cref="GciAnimator"/>), null to leave them.</param>
+    /// <param name="dt">The bridge's tick, s: with game.json bridge "mover", the time the host's mover moves the bot by
+    /// <paramref name="vel"/>.</param>
+    /// <param name="inFlight">In a flight the bridge runs (a jump, a launch: its vertical speed stands); with the mover,
+    /// a fall is the host's own (gravity in the agent), not the bridge's.</param>
+    /// <param name="place">With the mover: put the body at <paramref name="pos"/> (a put-back), not move it.</param>
+    public static void Build(SeatMessage m, GameSpace space, Vector3 pos, Vector3 vel, Quaternion rot, IReadOnlyList<AnimPlay>? anims, bool airborne = false,
+        bool crouched = false, float dt = 0, bool inFlight = false, bool place = false)
     {
         int vector = space.WriterMethod("comp_vector"), rotation = space.WriterMethod("comp_rotation");
         m.Clear();
         // Time: the host's own clock, read in the host (an update older than the bot's last teleport is dropped).
-        m.Bits(MessageId, 8).Value(ServerTimeValue, 32).Bits((uint)(FlagRotation | (animation ? FlagAnimation : 0) | FlagPosition), 8);
+        m.Bits(MessageId, 8).Value(ServerTimeValue, 32).Bits((uint)(FlagRotation | (anims is null ? 0 : FlagAnimation) | FlagPosition), 8);
 
         // Rotation: the facing, and the view (eye) position.
         m.Write(rotation, rot.X, rot.Y, rot.Z, rot.W).Bits(0, 1).Write(vector, pos.X, pos.Y + space.EyeHeight, pos.Z);
 
-        // Animation: the networked layers, by name; the host looks the index up on the bot's own model. Only when it
-        // changes, as the console does (0xa0b214 sets flag 16 only then): the host's animation bookkeeping runs on
-        // each one, and every tick for 11 bots coincided with the host running out of memory [guess].
-        if (!animation)
-            goto position;
-        m.Bits((uint)space.AnimLayers.Count, 8);
-        foreach (AnimLayer layer in space.AnimLayers)
+        // Animation: the networked trackers, by name; the host looks the index up on the bot's own model. Not every tick:
+        // the host's animation bookkeeping runs on each one, and every tick for 11 bots coincided with the host running
+        // out of memory [guess].
+        if (anims is not null)
         {
-            // Reloading: the layer's reload animation, once (not looping), where it has one.
-            // In the air (a launch pad's flight): the layer's air animation, where it has one.
-            // Crouched: the layer's crouch animation (moving: its crouch_moving, else the crouch one), where it has one.
-            bool once = reloading && layer.Reload is not null;
-            AnimState state = once ? layer.Reload!.Value
-                : airborne && rising && layer.AirUp is { } up ? up
-                : airborne && layer.Air is { } air ? air
-                : crouched && moving && (layer.CrouchMoving ?? layer.Crouch) is { } crouchMove ? crouchMove
-                : crouched && !moving && layer.Crouch is { } crouch ? crouch
-                : moving ? layer.Moving : layer.Still;
-            m.Bits(layer.Tracker, 8).Bits(layer.WeightSet, 32).Bits(1, 1).Anim(state.Name, 16).Bits(state.Node, 16)
-                .Bits(0, 1).Bits(once ? 0u : 1u, 1).Bits(0, 1);
+            m.Bits((uint)anims.Count, 8);
+            foreach (AnimPlay a in anims)
+            {
+                m.Bits(a.Tracker, 8).Bits(a.WeightSet, 32).Bits(1, 1).Anim(a.State.Name, 16).Bits(a.State.Node, 16);
+                // A time (0) starts it over; without one the host leaves an animation already playing as it is.
+                if (a.Restart)
+                    m.Bits(1, 1).Bits(0, 32);
+                else
+                    m.Bits(0, 1);
+                m.Bits(a.Loop ? 1u : 0u, 1).Bits(0, 1);
+            }
+            m.Bits(0xff, 8);
         }
-        m.Bits(0xff, 8);
 
-    position:
         // Position; then on ground (A), crouched (B), C, u8.
-        m.Value(MovementCodeValue, 8).Floats(pos.X, pos.Y, pos.Z).Floats(vel.X, vel.Y, vel.Z)
+        m.Value(MovementCodeValue, 8);
+        if (space.Mover && dt > 0)
+        {
+            // The host's mover writes position, velocity and A from where the host has the body (op 10); pos is only
+            // the fallback for an agent without one.
+            byte flags = (byte)(SeatMessage.MoveGroundBit | (inFlight ? SeatMessage.MoveAirborne : 0)
+                | (crouched && !inFlight ? SeatMessage.MoveCrouched : 0) | (place ? SeatMessage.MovePlace : 0));
+            m.Move(pos, vel, dt, flags).Bits(crouched && !inFlight ? 1u : 0u, 1).Bits(0, 1).Bits(0, 8);
+            return;
+        }
+        m.Floats(pos.X, pos.Y, pos.Z).Floats(vel.X, vel.Y, vel.Z)
             .Bits(airborne ? 0u : 1u, 1).Bits(crouched && !airborne ? 1u : 0u, 1).Bits(0, 1).Bits(0, 8);
     }
 }
