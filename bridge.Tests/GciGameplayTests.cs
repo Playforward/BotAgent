@@ -387,9 +387,9 @@ public sealed class GciGameplayTests
         gci.Attach(host);
         Manifest manifest = new();
         gci.BuildManifest(manifest);
-        ItemSpec supply = Assert.Single(manifest.Items, i => i.Id == GciAdapter.SupplyItem);
-        Assert.Contains("resupply", supply.Effects!);
-        Assert.True(supply.AreaM is > 0 and < 3f);
+        KitEntrySpec supply = Assert.Single(manifest.KitCatalog, i => i.Id == GciAdapter.SupplyItem);
+        Assert.NotNull(supply.Effect(EffectKinds.Resupply));
+        Assert.True(supply.Delivery.AreaM is > 0 and < 3f);
         ObserveFrame frame = new();
         gci.FillEntities(frame);
         Assert.Equal(4, frame.EntityCount); // Asylum: CareStation00-03
@@ -523,7 +523,7 @@ public sealed class GciGameplayTests
         // The manifest declares the catalog: primaries only, each tied to a profile gun, every one a real grid choice.
         Manifest manifest = new();
         gci.BuildManifest(manifest);
-        LoadoutRulesSpec rules = manifest.LoadoutRules!;
+        ProgressionSpec rules = manifest.Progression!;
         Assert.NotNull(rules);
         Assert.Equal(3, rules.SlotCount);
         Assert.Single(rules.Categories);

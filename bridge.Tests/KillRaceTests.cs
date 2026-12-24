@@ -14,9 +14,9 @@ public sealed class KillRaceTests
     public void The_objective_carries_the_target_and_what_is_left_of_the_clock()
     {
         KillRace race = new(new RaceSpec(75, 10), startedMs: 1000);
-        ObjectiveInfo o = Assert.Single(race.Objectives(nowMs: 61_000).Objectives);
-        Assert.Equal(("score_race", 75f, 540f), (o.Primitive, o.Target, o.TimeLeftS));
-        Assert.True(Assert.Single(race.Objectives(nowMs: 9_000_000).Objectives).TimeLeftS > 0, "a clock run out still says a time");
+        ScoreRaceGoal o = Assert.IsType<ScoreRaceGoal>(Assert.Single(race.Goals(nowMs: 61_000).Goals));
+        Assert.Equal((GoalKinds.ScoreRace, 75f, 540f), (o.WireKind, o.Target, o.TimeLeftS));
+        Assert.True(Assert.IsType<ScoreRaceGoal>(Assert.Single(race.Goals(nowMs: 9_000_000).Goals)).TimeLeftS > 0, "a clock run out still says a time");
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public sealed class KillRaceTests
         TriangleMesh mesh = new([new(-20, -20, 0), new(20, -20, 0), new(20, 20, 0), new(-20, 20, 0)], [0, 1, 2, 0, 2, 3]);
         GridMap map = MeshMapBuilder.Build("gci_tall_tdm", mesh, [new MapSeed(new(0, 0, 0.5f), 0, 1)], new MeshMapOptions { CellSize = 2f }, out _);
         Match match = new(space, Profile.Load(space.ProfilePath!), map, new Fakes.FakeRelay(), bots: 0, new GciAdapter());
-        Assert.Equal(1.7f, match.Manifest().ControlModes["foot_shooter"].Body!.EyeM, 0.01f); // middle 1.00 m over the floor, eyes 0.70 m over that
+        Assert.Equal(1.7f, match.Manifest().Controls.Single(c => c.Name == "foot_shooter").Body!.EyeM, 0.01f); // middle 1.00 m over the floor, eyes 0.70 m over that
     }
 
     [Fact]

@@ -12,7 +12,7 @@ public sealed class Profile
 {
     public sealed class GunSpec
     {
-        public ItemSpec Item { get; set; } = new();
+        public ItemSheet Item { get; set; } = new();
         public string Label { get; set; } = "";
     }
 

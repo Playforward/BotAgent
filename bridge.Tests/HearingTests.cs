@@ -1,3 +1,4 @@
+using BotBrain.BodyKit;
 using System.Buffers.Binary;
 using System.Numerics;
 using BotAgent.Bridge;
@@ -26,7 +27,7 @@ public sealed class HearingTests
             new Profile.GunSpec
             {
                 Label = "rifle",
-                Item = new ItemSpec { Id = 1, Class = "rifle", Fire = "auto", Mag = 30, ReloadS = 2f, RoundsPerS = 10, RangeM = [2, 80] },
+                Item = new ItemSheet { Id = 1, Class = "rifle", Fire = "auto", Mag = 30, ReloadS = 2f, RoundsPerS = 10, RangeM = [2, 80] },
             },
         ],
     };

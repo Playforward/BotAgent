@@ -16,14 +16,13 @@ public sealed class KillRace(RaceSpec spec, long startedMs)
 
     private readonly SortedDictionary<byte, int> _score = [];
 
-    public ObjectivesMessage Objectives(long nowMs) => new()
+    public GoalsMessage Goals(long nowMs) => new()
     {
-        Objectives =
+        Goals =
         [
-            new ObjectiveInfo
+            new ScoreRaceGoal
             {
                 Id = ObjectiveId,
-                Primitive = "score_race",
                 Target = spec.Target,
                 TimeLeftS = MathF.Max(1f, spec.Minutes * 60f - (nowMs - startedMs) / 1000f),
             },

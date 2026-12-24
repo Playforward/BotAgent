@@ -1,3 +1,4 @@
+using BotBrain.BodyKit;
 using System.Net;
 using System.Net.Sockets;
 using System.Numerics;
@@ -25,7 +26,7 @@ public sealed class BridgePhase1Tests
             new Profile.GunSpec
             {
                 Label = "rifle",
-                Item = new ItemSpec
+                Item = new ItemSheet
                 {
                     Id = 1,
                     Class = "rifle",

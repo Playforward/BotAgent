@@ -285,7 +285,7 @@ public sealed class Match : IDisposable, IBridgeHost
             }
 
             attach.SendSeats(new SeatsMessage { Slots = wanted });
-            attach.SendObjectives(_race?.Objectives(_clock.ElapsedMilliseconds) ?? new ObjectivesMessage());
+            attach.SendObjectives(_race?.Goals(_clock.ElapsedMilliseconds) ?? new GoalsMessage());
             attach.SendPhase(new PhaseMessage { Phase = "live" });
             _tickThread = new Thread(TickLoop) { IsBackground = true, Name = "bridge-tick" };
             _tickThread.Start();
@@ -394,7 +394,7 @@ public sealed class Match : IDisposable, IBridgeHost
                 _events.AddRange(_race.All()); // the new world knows no score
         }
         attach.SendSeats(new SeatsMessage { Slots = wanted });
-        attach.SendObjectives(_race?.Objectives(_clock.ElapsedMilliseconds) ?? new ObjectivesMessage());
+        attach.SendObjectives(_race?.Goals(_clock.ElapsedMilliseconds) ?? new GoalsMessage());
         attach.SendPhase(new PhaseMessage { Phase = "live" });
         Log?.Invoke($"the brain is back (world {welcome.WorldId}); asked again for {wanted.Count} seats, {_orphans.Count} in the game to take over");
     }
@@ -428,11 +428,11 @@ public sealed class Match : IDisposable, IBridgeHost
             TickHz = TickHz,
             Truth = "full",
             LookOutput = "stick",
-            ControlModes = { ["foot_shooter"] = new ControlModeSpec { Actions = [.. _adapter.Actions], Look = _profile.Look, Move = _profile.Move, Body = Body } },
+            Space = new SpaceSpec { Kinds = [SpaceKinds.NavMesh3D], Map = new MapRef { Id = _map.Id, Hash = _map.Hash() } },
+            Controls = [new ControlContract { ModeId = (byte)ControlMode.FootShooter, Name = "foot_shooter", Actions = [.. _adapter.Actions], Look = _profile.Look, Move = _profile.Move, Body = Body }],
             Teams = _teams,
-            Items = [.. _profile.Guns.Select(g => g.Item)],
-            Objectives = ["score_race"],
-            Map = new MapRef { Id = _map.Id, Hash = _map.Hash() },
+            KitCatalog = [.. _profile.Guns.Select(g => g.Item.ToKit())],
+            GoalKinds = [GoalKinds.ScoreRace],
         };
         _adapter.BuildManifest(manifest);
         return manifest;

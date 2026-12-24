@@ -1,3 +1,4 @@
+using BotBrain.BodyKit;
 using System.Numerics;
 using BotAgent.Bridge.Adapters;
 using BotBrain.MapTool;
@@ -58,7 +59,7 @@ public sealed class BridgeAdapterTests
         Game = "fake",
         Look = new LookSpec(),
         Move = new MoveSpec { WalkMS = 5f, SprintMS = 7.5f },
-        Guns = [new Profile.GunSpec { Label = "rifle", Item = new ItemSpec { Id = 7, Class = "rifle", Fire = "auto", Mag = 30, ReloadS = 2f, RoundsPerS = 10, RangeM = [2, 80] } }],
+        Guns = [new Profile.GunSpec { Label = "rifle", Item = new ItemSheet { Id = 7, Class = "rifle", Fire = "auto", Mag = 30, ReloadS = 2f, RoundsPerS = 10, RangeM = [2, 80] } }],
     };
 
     private static GridMap BuildMap(string id)
@@ -89,7 +90,7 @@ public sealed class BridgeAdapterTests
         Manifest manifest = Json.Decode<Manifest>(hello);
         Assert.Equal([0, 1, 2], manifest.Teams.Ids);
         Assert.Equal(3, manifest.Teams.Hostile.Count);
-        Assert.Equal(["fire", "sprint", "wave"], manifest.ControlModes["foot_shooter"].Actions);
+        Assert.Equal(["fire", "sprint", "wave"], manifest.Controls.Single(c => c.Name == "foot_shooter").Actions);
         Assert.Contains("fake_game", manifest.Capabilities);
 
         // Seats: one bot on each of the three teams.

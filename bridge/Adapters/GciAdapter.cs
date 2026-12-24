@@ -18,7 +18,7 @@ namespace BotAgent.Bridge.Adapters;
 /// use" and 133; NOTES.md "Client messages"):
 /// <list type="bullet">
 /// <item>each bot carries its own primary: the brain builds its loadouts from the catalog this adapter declares
-/// (Manifest.LoadoutRules: the primaries of games/gci/weapons.json that the profile has a gun for), and the bot sends
+/// (Manifest.Progression: the primaries of games/gci/weapons.json that the profile has a gun for), and the bot sends
 /// a second player info ("player_info_own") whose grid is its own, written into its seat by relay op 9 "set" (the
 /// host equips and fires only weapons a seat owns, and a seat owns what its grid gives at spawn); at each death the
 /// brain may pick another of its loadouts (CHOICE "loadout"), applied at the next spawn;</item>
@@ -32,7 +32,7 @@ namespace BotAgent.Bridge.Adapters;
 public sealed class GciAdapter : IGameAdapter
 {
     private const uint BitFire = 1u << 0, BitReload = 1u << 2;
-    /// <summary>The catalog category of a bot's primary (Manifest.LoadoutRules).</summary>
+    /// <summary>The catalog category of a bot's primary (Manifest.Progression).</summary>
     public const string PrimaryCategory = "primary";
     /// <summary>The item the brain is told each player holds (the profile's gun with this id paces shots).</summary>
     private const ushort HeldItemId = 1;
@@ -222,12 +222,16 @@ public sealed class GciAdapter : IGameAdapter
     {
         if (_supply.Count > 0)
         {
-            manifest.Items.Add(new ItemSpec { Id = SupplyItem, Class = "", Effects = ["resupply"], AreaM = SupplyAreaM });
+            manifest.KitCatalog.Add(new KitEntrySpec
+            {
+                Id = SupplyItem, SlotKind = SlotKinds.Gear, Delivery = new DeliverySpec { Kind = DeliveryKinds.GroundAoe, AreaM = SupplyAreaM },
+                Resource = new ResourceCostSpec { Kind = CostKinds.Cooldown }, Effects = [new EffectSpec { Kind = EffectKinds.Resupply }],
+            });
             _host.Log($"care stations: {_supply.Count} on this map ({string.Join(", ", _supply.Select(p => p.Name))}), told to the brain as resupply points");
         }
         if (_catalog.Count == 0)
             return;
-        manifest.LoadoutRules = new LoadoutRulesSpec
+        manifest.Progression = new ProgressionSpec
         {
             SlotCount = _customSlots,
             AllowMidMatchEdit = false,
