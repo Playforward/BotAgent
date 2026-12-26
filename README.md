@@ -1,7 +1,7 @@
 # BotAgent
 
-The in-game half of BotBrain's **in-host body** (design: `../BotBrain/docs/PROPOSAL-IN-HOST-BODY.md`, approved
-2026-12-07). In a peer-to-peer game, our console hosts the match. A small agent patched into that host's game adds
+The in-game half of BotBrain's **in-host body** (how it fits in: section 5.8 of
+BotBrain's `docs/ADDING-A-GAME.md`). In a peer-to-peer game, our console hosts the match. A small agent patched into that host's game adds
 bot players to its own server and relays the world and the bots' commands to the PC over UDP.
 
 The agent's code is the same in RPCS3 (as an RPCS3 patch) and on a real PS3 (patched into the owner's own EBOOT with
@@ -104,3 +104,9 @@ yourself.
 
 `games/<game>/brain.json` is that game's tuning for the brain (GCI: quick, see `BotBrain/docs/CHANGING-BEHAVIOUR.md`). A separate
 BotBrain.Host needs it as `--tuning <file>`; the bridge's own brain takes the same option, and `tools/offline-match.sh` passes it.
+
+## License
+
+BotAgent is under the [Source First License 1.1](LICENSE.txt): free for personal, hobby and research use. Studios and other
+companies need a commercial license. [LICENSING.md](LICENSING.md) says it in plain words, and
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists what it uses of others.
