@@ -129,6 +129,22 @@ then +0x1c; ray cast `hkpWorld::castRay` OPD 0x1899360 **[static]**.
   sent) before "correcting" a bot.
 - **Tests passing is not working**: every step above has a live check; write which one passed in the game's notes.
 
+## Getting the agent into a real console
+
+RPCS3 finds room for the agent while the game runs. In a console's program that room has to be in the file.
+`tools/patch_eboot.py` makes it:
+
+- Sony's linker leaves three empty segments in a program's headers. Two of them become the agent's code (readable and
+  executable, 64 KB aligned, right behind the program's data) and its state page (writable, at the address the code
+  was built with). Nothing of the game moves, and the number of segments stays the same.
+- The code has to be within 32 MB of every hook, which is how far a branch reaches. For GCI it is 20 MB from the frame
+  hook and 28 MB from the first log hook. A larger program needs a hook in between.
+- The program is checked by the hash RPCS3 files patches under, and by the instruction at every hook.
+
+What only a console can show: whether it maps the state page at 0x0f000000 (RPCS3 does), whether the game notices its
+changed program, and how long the agent takes there each frame. Begin with an agent that only sends heartbeats.
+Steps for hosts are in the README, "On a real PS3".
+
 ## 9. Per-game checklist
 
 | Step | GCI | Next game |

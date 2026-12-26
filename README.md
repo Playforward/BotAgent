@@ -4,8 +4,8 @@ The in-game half of BotBrain's **in-host body** (design: `../BotBrain/docs/PROPO
 2026-12-07). In a peer-to-peer game, our console hosts the match. A small agent patched into that host's game adds
 bot players to its own server and relays the world and the bots' commands to the PC over UDP.
 
-The agent's code is the same in RPCS3 (as an RPCS3 patch) and on a real PS3 (patched into the owner's own EBOOT;
-patcher not built yet). We ship code, patches and tools, never game files.
+The agent's code is the same in RPCS3 (as an RPCS3 patch) and on a real PS3 (patched into the owner's own EBOOT with
+`tools/patch_eboot.py`; **not run on a console yet**). We ship code, patches and tools, never game files.
 
 ## Layout
 
@@ -20,7 +20,10 @@ patcher not built yet). We ship code, patches and tools, never game files.
   - GCI: `weapons.json` (weapon order and loadout slot lists, made by `RE-Work/gci/tools/weapontable.py` from
     your Siren.gamedb: names and indexes only) and `pads/` (launch pads, from `launchlinks.py`).
 - `tools/build.py`: compiles, links (position-independent, no data sections), checks the hook against your EBOOT and
-  writes an RPCS3 patch.
+  writes an RPCS3 patch, and with `--elf-out` the patched program for a real PS3.
+- `tools/patch_eboot.py`: puts an RPCS3 patch into a decrypted EBOOT.elf, checks that it is the right game version,
+  shows where everything goes (`--verify`, `--diff`) and undoes it (`--revert`). Tests, on made-up programs:
+  `python3 -m unittest discover -s tools -p "test_*.py"`.
 - `bridge/`: the PC bridge (C#): relay protocol to the agent, BotBrain in the same process, map picked from where
   players spawn, bots walked on the nav mesh and moved by the game's own player update (relay type 9), the game's
   error reports printed and kept in `out/game-log.txt`. Run:
@@ -64,6 +67,30 @@ python3 tools/build.py games/gci --bridge <PC LAN ip>:31400 --eboot <decrypted E
 Then put the entry from `out/gci-agent.yml` under the game's hash in RPCS3's `patches/imported_patch.yml` and
 enable it. Run `python3 tools/probe.py --game games/gci` on the PC to see heartbeats and players, and
 `python3 tools/peek.py <addr> <len>` to read game memory during a match.
+
+## On a real PS3
+
+You need a console that runs programs you signed yourself (custom firmware or HEN), and your own copy of the game. The
+steps for signing depend on your tools and firmware; this repository has no keys and cannot do them.
+
+1. Copy `EBOOT.BIN` of the installed game (with its update) to the PC and keep it safe. Decrypt it to `EBOOT.elf`,
+   for example with RPCS3: *Utilities > Decrypt PS3 Binaries*.
+2. Build the agent into it, with your PC's address:
+
+   ```
+   python3 tools/build.py games/gci --bridge <PC LAN ip>:31400 --eboot EBOOT.elf --elf-out patched.elf
+   ```
+
+   It stops when the program is not the version in `game.json`. With a finished patch file, without a compiler:
+   `python3 tools/patch_eboot.py EBOOT.elf --patch gci-agent.yml --game games/gci --out patched.elf`.
+3. Sign `patched.elf` as `EBOOT.BIN` with your usual tool (`make_fself`, `scetool`), with the settings of the original
+   (content id, versions, program type), and put it in the place of the game's own.
+4. Start the bridge on the PC, then the game, and host a match. Console and PC have to be on one network, and the PC's
+   firewall has to let UDP 31400 in. `python3 tools/probe.py --game games/gci` shows whether heartbeats arrive.
+
+To go back, put the `EBOOT.BIN` you kept in its place again. `patched.elf.json` lists every changed byte
+(`--diff`), and `--revert` makes the original `EBOOT.elf` from it. Both files have parts of the game in them: keep them to
+yourself.
 
 ## Games
 

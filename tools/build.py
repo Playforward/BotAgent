@@ -2,6 +2,7 @@
 """Builds a game's in-game agent and writes it as an RPCS3 patch.
 
     build.py <game dir> --bridge <ip>:<port> [--eboot <decrypted EBOOT.elf>] [--out <patch.yml>]
+    build.py <game dir> --bridge <ip>:<port> --eboot <decrypted EBOOT.elf> --elf-out <patched.elf>
 
 Steps:
 1. Compile runtime/*.c and <game dir>/*.c with clang (32-bit PowerPC, big-endian, freestanding). Assemble
@@ -16,6 +17,7 @@ Steps:
    - calloc a block of the linked size at the hook;
    - then one be32 line per word, which RPCS3 places into the block in order.
    calloc's own last slot branches back to hook + 4; __blob_end resolves to it.
+5. With --elf-out, put that patch into the program itself, for a real PS3 (tools/patch_eboot.py).
 
 If game.json has "seats", its values become SEAT_<name> defines (and SEATS) for the game's own C file, which
 provides seat_open/seat_close (bot seats). If it has "anims", its values become ANIM_<name> defines (and ANIMS), and its
@@ -35,6 +37,7 @@ import subprocess
 import sys
 import tempfile
 
+import patch_eboot
 from upperhalf import dirty_uses
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -346,7 +349,10 @@ def main():
     ap.add_argument('--bridge', required=True, help='bridge address the agent sends to, ip:port')
     ap.add_argument('--eboot', type=pathlib.Path, help='decrypted EBOOT, to check the hooked instruction')
     ap.add_argument('--out', type=pathlib.Path, help='write the RPCS3 patch here (default: print it)')
+    ap.add_argument('--elf-out', type=pathlib.Path, help='write the patched program here, to sign for a real PS3 (needs --eboot)')
     a = ap.parse_args()
+    if a.elf_out and not a.eboot:
+        ap.error('--elf-out needs --eboot, the program to patch')
 
     game = json.loads((a.game_dir / 'game.json').read_text())
     hook = int(game['hook']['address'], 16)
@@ -479,8 +485,18 @@ def main():
             print(world_desc)
         print(f'{a.out}: {len(words)} words, hook {hook:#x}, symbols ' +
               ', '.join(f'{k}@{v:#x}' for k, v in sorted(syms.items(), key=lambda kv: kv[1])))
-    else:
+    elif not a.elf_out:
         print(text, end='')
+    if a.elf_out:
+        try:
+            if a.elf_out.exists() and a.elf_out.samefile(a.eboot):
+                raise patch_eboot.PatchError('--elf-out is the input itself; keep your original')
+            patch = patch_eboot.pick_patch(patch_eboot.read_patches(text))
+            result, manifest = patch_eboot.apply(a.eboot.read_bytes(), patch, patch_eboot.expected_words(game), say=print)
+        except patch_eboot.PatchError as e:
+            sys.exit(f'{a.eboot}: {e}')
+        beside = patch_eboot.write_patched(a.elf_out, result, manifest)
+        print(f'{a.elf_out}: patched for a real PS3, SHA-256 {manifest["after"]["sha256"]}; {beside.name} undoes it')
 
 
 if __name__ == '__main__':
